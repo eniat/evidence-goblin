@@ -1,0 +1,176 @@
+      ,      ,
+     /(.-""-.)\
+     \  o  o  /    ___  ____
+
+                    ProbeGoblin 0.1.0 | Poking around where it matters
+
+╭─────────────────────────────── Pre-flight ────────────────────────────────╮
+│ Target    https://app.example.com/                                        │
+│ Resolved  192.0.2.10, 192.0.2.11                                          │
+│ Target    https://shop.example.com/                                       │
+│ Pinned    192.0.2.20                                                      │
+│ Target    https://gone.example.com/                                       │
+│ Modules   TechnologyGoblin, HeaderGoblin, CookieGoblin, CompressionGoblin │
+╰───────────────────────────────────────────────────────────────────────────╯
+Proceed?  (n): 
+
+╭──────────────────────────────────────── app.example.com ─────────────────────────────────────────╮
+│ Target    https://app.example.com/                                                               │
+│ Resolved  192.0.2.10, 192.0.2.11 (Cloudflare)                                                    │
+│ Tech      nginx 1.18.0, jQuery 1.12.4 | favicon mmh3 -1234567890                                 │
+│ WAF       Cloudflare (wafw00f, cf-ray header)                                                    │
+│ TLS       not assessed in this run                                                               │
+│ Requests  120 sent | 3 pages browsed | 0 blocked | 1m 02s                                        │
+│ Results   3 issues | 2 manual checks | 3 observations | 1 not assessed | 2 ok                    │
+╰──────────────────────────────────────────────────────────────────────────────────────────────────╯
+
+TechnologyGoblin   1 issue | 1 observation ─────────────────────────────────────────────────────────
+                                                                                                    
+  Technologies                                                                                      
+  ┏━━━━━━━━━━━━┳━━━━━━━━━┓                                                                          
+  ┃ Technology ┃ Version ┃                                                                          
+  ┡━━━━━━━━━━━━╇━━━━━━━━━┩                                                                          
+  │ nginx      │ 1.18.0  │                                                                          
+  └────────────┴─────────┘                                                                          
+
+   ISSUE   TEC-001  Version disclosed in server header                                              
+    URL         https://app.example.com/                                                            
+    Observed    server: nginx/1.18.0                                                                
+    Expected    No version in server                                                                
+    Why         The exact server software lets an attacker look up known vulnerabilities.           
+    Fix         Remove the server header, or strip the version from it.                             
+    Reproduce   curl -sI 'https://app.example.com/' | grep -i '^server:'                            
+
+   OBSERVATION   TEC-002  Favicon hash                                                              
+    URL         https://app.example.com/favicon.ico                                                 
+    Observed    mmh3 -1234567890, no match in the bundled favicon list                              
+    Why         The hash can be searched to find the product or related hosts.                      
+    Reproduce   curl -s 'https://app.example.com/favicon.ico' | python3 -c "import                  
+                sys,base64,mmh3;print(mmh3.hash(base64.encodebytes(sys.stdin.buffer.read())))"      
+    Manual      1. Search Shodan for http.favicon.hash:-1234567890                                  
+
+HeaderGoblin   2 issues | 1 observation | 2 ok ─────────────────────────────────────────────────────
+
+   ISSUE   HDR-001  Content-Security-Policy not enforced                                            
+    URL         https://app.example.com/account/settings/notifications/preferences/very/long/path/th
+                at/keeps/going?tab=email&page=2                                                     
+    Observed    Header absent, no meta policy                                                       
+                Also on: https://app.example.com/login, https://app.example.com/register            
+    Expected    Enforced policy with default-src, script-src, object-src 'none' and base-uri        
+    Why         No browser-enforced restriction on script sources if an injection point exists.     
+    Fix         Define and enforce a CSP, starting in Report-Only to tune it.                       
+    Reproduce   curl -sI -L 'https://app.example.com/account' | grep -i '^content-security-policy'  
+    Ref         https://developer.mozilla.org/en-US/docs/Web/HTTP/Headers/Content-Security-Policy   
+
+   ISSUE   HDR-002  CSP allows scripts from any host or scheme                                      
+    URL         https://app.example.com/                                                            
+    Observed    Script sources include *, https:                                                    
+                Policy:  default-src 'self'; script-src 'self' * https:                             
+    Why         Any site can supply script.                                                         
+    Reproduce   curl -sI -L 'https://app.example.com/' | grep -i '^content-security-policy'         
+
+   OBSERVATION   HDR-003  HSTS max-age below one year                                               
+    URL         https://app.example.com/                                                            
+    Observed    Strict-Transport-Security: max-age=86400 (86400 seconds, about 1 days)              
+    Expected    max-age=31536000 or more                                                            
+    Why         The policy lapses sooner for visitors who do not return.                            
+    Fix         Raise max-age to at least 31536000.                                                 
+    Reproduce   curl -sI -L 'https://app.example.com/' | grep -i '^strict-transport-security'       
+                                                                                                    
+  2 ok (use --verbose to list)                                                                      
+
+CookieGoblin   1 manual check | 1 observation ──────────────────────────────────────────────────────
+                                                                                                    
+  Cookies                                                                                           
+  ┏━━━━━━━━━━━┳━━━━━━━━━┳━━━━━━━━┓                                                                  
+  ┃ Name      ┃ Purpose ┃ Secure ┃                                                                  
+  ┡━━━━━━━━━━━╇━━━━━━━━━╇━━━━━━━━┩                                                                  
+  │ sessionid │ session │ yes    │                                                                  
+  └───────────┴─────────┴────────┘                                                                  
+
+   MANUAL CHECK   COO-001  Cookies issued after login not assessed                                  
+    URL         https://app.example.com/login                                                       
+    Observed    Only cookies set before authentication were seen                                    
+    Why         Session cookies are often reissued at login with different attributes.              
+    Reproduce   curl -s -o /dev/null -D - 'https://app.example.com/login' | grep -i set-cookie      
+    Manual      1. Log in through Burp and inspect every Set-Cookie on the login response and the   
+                next few responses.                                                                 
+                2. Check the session cookie is replaced at login (no session fixation).             
+                3. Check Secure, HttpOnly and SameSite on the post-login session cookie.            
+
+   OBSERVATION   COO-002  Cookie sessionid without SameSite                                         
+    URL         https://app.example.com/login                                                       
+    Observed    sessionid=8f3a...; Path=/; Secure; HttpOnly (session cookie)                        
+    Expected    SameSite=Lax or SameSite=Strict                                                     
+    Why         Chrome treats it as Lax; Firefox and Safari do not apply Lax by default.            
+    Fix         Set SameSite=Lax or Strict explicitly.                                              
+    Reproduce   curl -s -o /dev/null -D - 'https://app.example.com/login' | grep -i 'set-cookie:    
+                sessionid='                                                                         
+    Ref         https://developer.mozilla.org/en-US/docs/Web/HTTP/Headers/Set-Cookie                
+
+CompressionGoblin   1 issue | 1 manual check | 1 not assessed ──────────────────────────────────────
+
+   ISSUE   CMP-001  A deliberately long finding title that keeps going so rich has to wrap it onto a
+  second line of the head                                                                           
+    URL         https://app.example.com/                                                            
+    Observed    Content-Encoding: gzip                                                              
+    Why         Not a problem by itself.                                                            
+    Reproduce   curl -s -o /dev/null -D - -H 'Accept-Encoding: gzip, br' 'https://app.example.com/' 
+                | grep -i '^content-encoding:'                                                      
+                curl -s 'https://app.example.com/' | head -c 100                                    
+
+   MANUAL CHECK   CMP-002  BREACH conditions may be present                                         
+    URL         https://app.example.com/login                                                       
+    Observed    Compressed (gzip) response contains a secret token (form field csrf_token)          
+    Why         If attacker-controlled input is reflected, the token may be recoverable.            
+    Reproduce   curl -s -o /dev/null -D - -H 'Accept-Encoding: gzip, br'                            
+                'https://app.example.com/login' | grep -i '^content-encoding:'                      
+    Manual      1. Check whether any request input is reflected in this response.                   
+                2. Check whether the token changes on every response.                               
+    Ref         https://www.breachattack.com/                                                       
+
+   NOT ASSESSED   CMP-003  Compression on API responses                                             
+    URL         https://app.example.com/api                                                         
+    Observed    Not assessed: no API responses                                                      
+    Why         This check did not run, so the result is unknown.                                   
+
+Summary    3 issues | 2 manual checks | 3 observations | 1 not assessed | 2 ok
+
+╭──────────────────────────────────────── shop.example.com ────────────────────────────────────────╮
+│ Target   https://shop.example.com/                                                               │
+│ Pinned   192.0.2.20                                                                              │
+│ Tech     nothing identified                                                                      │
+│ Results  1 issue | 1 ok                                                                          │
+╰──────────────────────────────────────────────────────────────────────────────────────────────────╯
+
+RedirectGoblin   1 issue | 1 ok ────────────────────────────────────────────────────────────────────
+
+   ISSUE   RED-001  Site served over plain HTTP without redirect                                    
+    URL         http://shop.example.com/                                                            
+    Observed    200 with content, no redirect to HTTPS                                              
+    Expected    301 to https://shop.example.com/                                                    
+    Why         Visitors who type the hostname use the site unencrypted.                            
+    Fix         Redirect every plain HTTP request to HTTPS with a 301.                              
+    Reproduce   curl -sI -H 'Cookie: <cookie>' 'http://shop.example.com/'                           
+
+   OK   RED-002  No mixed content seen by the browser                                               
+    URL         https://shop.example.com/                                                           
+
+MethodsGoblin ──────────────────────────────────────────────────────────────────────────────────────
+  Not assessed: no API paths                                                                        
+
+╭──────────────────────────────────────────── Skipped ─────────────────────────────────────────────╮
+│ https://gone.example.com/                                                                        │
+│ DNS lookup failed                                                                                │
+╰──────────────────────────────────────────────────────────────────────────────────────────────────╯
+
+All targets                                           
+┏━━━━━━━━━━━━━━━━━━━━━━━━━━━┳━━━━━━━━┳━━━━━━━━━━━━━━━┓
+┃ Target                    ┃ Issues ┃ Manual checks ┃
+┡━━━━━━━━━━━━━━━━━━━━━━━━━━━╇━━━━━━━━╇━━━━━━━━━━━━━━━┩
+│ https://app.example.com/  │ 3      │ 2             │
+│ https://shop.example.com/ │ 1      │ 0             │
+└───────────────────────────┴────────┴───────────────┘
+
+2 targets poked
+Evidence gathering is over to you.

@@ -1,0 +1,330 @@
+"""evidencegoblin command line."""
+
+from __future__ import annotations
+
+import shutil
+from pathlib import Path
+
+import typer
+from rich.console import Console
+from rich.panel import Panel
+from rich.prompt import Confirm, Prompt
+from rich.table import Table
+from rich.text import Text
+
+from evidencegoblin import TAGLINE, __version__
+from evidencegoblin.capture import run_command
+from evidencegoblin.config import Settings
+from evidencegoblin.engine import Capture, Plan, plan, run
+from evidencegoblin.models import Outcome, ParseResult, Result
+from evidencegoblin.parser import parse_file
+from evidencegoblin.render import font_path
+
+app = typer.Typer(
+    add_completion=False,
+    no_args_is_help=True,
+    rich_markup_mode="rich",
+    help=f"EvidenceGoblin {__version__}: {TAGLINE.lower()}.",
+)
+console = Console(highlight=False)
+err = Console(stderr=True, highlight=False)
+
+RESULT_STYLE = {
+    Result.CAPTURED: "bold green",
+    Result.MANUAL: "bold gold1",
+    Result.FAILED: "bold red",
+    Result.SKIPPED: "grey62",
+}
+
+
+def _version(value: bool) -> None:
+    if value:
+        typer.echo(f"EvidenceGoblin {__version__}")
+        raise typer.Exit()
+
+
+@app.callback()
+def root(
+    version: bool = typer.Option(
+        False, "--version", callback=_version, is_eager=True, help="Show the version and exit."
+    ),
+) -> None:
+    """EvidenceGoblin: report-ready PoC images from ProbeGoblin output."""
+
+
+def fail(message: str, code: int = 2) -> None:
+    err.print(f"[bold red]Error:[/] {message}")
+    raise typer.Exit(code)
+
+
+def split_list(value: str | None) -> list[str]:
+    return [item.strip() for item in (value or "").split(",") if item.strip()]
+
+
+def parse_header(value: str) -> tuple[str, str]:
+    name, colon, rest = value.partition(":")
+    if not colon or not name.strip():
+        fail(f"--header must look like 'Name: value', got {value!r}")
+    return name.strip(), rest.strip()
+
+
+def banner() -> None:
+    line = Text(f"EvidenceGoblin {__version__}", style="bold green3")
+    line.append(" | ", style="grey50")
+    line.append(TAGLINE, style="italic grey70")
+    console.print(line)
+    console.print()
+
+
+# capture
+
+
+@app.command()
+def capture(
+    files: list[Path] = typer.Argument(..., help="ProbeGoblin output saved with --save."),
+    issues_only: bool = typer.Option(False, "--issues-only", help="Only ISSUE findings."),
+    only: str | None = typer.Option(None, "--only", help="IDs, e.g. HDR-001,host:TLS-005"),
+    skip: str | None = typer.Option(None, "--skip", help="Module prefixes or IDs, e.g. WAF,TEC"),
+    out: Path = typer.Option(Path("evidence"), "--out", help="Base folder for images."),
+    yes: bool = typer.Option(False, "--yes", "-y", help="Skip prompts (keeps existing files)."),
+    overwrite: bool = typer.Option(False, "--overwrite", help="Replace existing images."),
+    cookie: str | None = typer.Option(None, "--cookie", help="Cookie header to send."),
+    header: list[str] = typer.Option(None, "--header", help="Extra header 'Name: value'."),
+    wrap: int = typer.Option(140, "--wrap", min=40, help="Characters before lines wrap."),
+) -> None:
+    """Capture PoC images for the findings in saved ProbeGoblin output."""
+    settings = Settings(
+        out_dir=out,
+        wrap=wrap,
+        cookie=cookie,
+        headers=dict(parse_header(h) for h in header or []),
+        issues_only=issues_only,
+        only=split_list(only),
+        skip=split_list(skip),
+        assume_yes=yes,
+        overwrite=overwrite,
+    )
+    banner()
+    parsed = [parse_file(path) for path in files]
+    show_problems(parsed)
+    if not any(p.targets for p in parsed):
+        fail("no targets found in the input", code=1)
+    work = plan(parsed, settings)
+    existing = [c for c in work.captures if c.path.exists()]
+    preflight(work, settings, existing)
+    if existing and not settings.overwrite:
+        keep_existing(work, existing, settings)
+    if work.captures and not yes and not Confirm.ask("Proceed?", default=False, console=console):
+        console.print("Aborted. Nothing was sent.")
+        raise typer.Exit(1)
+    status = console.status("Gathering evidence", spinner="dots12", spinner_style="green3")
+
+    def progress(item: Capture) -> None:
+        status.update(f"[green3]{item.target.host}[/] [grey62]>[/] [bold]{item.id_label}[/]")
+
+    with status:
+        outcomes, interrupted = run(work, settings, progress=progress)
+    summary(outcomes, settings)
+    if interrupted:
+        console.print("[bold red]Interrupted.[/] Images already made are kept.")
+        raise typer.Exit(130)
+
+
+def show_problems(parsed: list[ParseResult]) -> None:
+    for result in parsed:
+        for problem in result.problems:
+            err.print(
+                f"[gold1]{problem.source}:{problem.line}[/] {problem.message}", highlight=False
+            )
+
+
+def preflight(work: Plan, settings: Settings, existing: list[Capture]) -> None:
+    grid = Table.grid(padding=(0, 2))
+    grid.add_column(style="bold green3", no_wrap=True)
+    grid.add_column()
+    for target in work.targets:
+        grid.add_row("Target", Text(target.url, style="bold"))
+        label = "Pinned" if target.pinned_ip else "Resolved"
+        grid.add_row(label, ", ".join(target.ips) or "-")
+    requests = sum(c.requests for c in work.captures)
+    grid.add_row(
+        "Captures",
+        f"{len(work.captures)} images from "
+        f"{sum(len(c.findings) for c in work.captures)} findings",
+    )
+    grid.add_row("Tools", f"curl, up to {requests} requests, one at a time, 1 s apart")
+    counts = {r: sum(1 for o in work.outcomes if o.result == r) for r in Result}
+    grid.add_row(
+        "Not captured",
+        f"{counts[Result.MANUAL]} manual, {counts[Result.SKIPPED]} skipped, "
+        f"{counts[Result.FAILED]} failed before sending",
+    )
+    if work.ignored:
+        grid.add_row("Ignored", f"{work.ignored} OK, NOT ASSESSED or filtered out")
+    if existing:
+        if settings.overwrite:
+            action = "replaced (--overwrite)"
+        else:
+            action = "kept (--yes)" if settings.assume_yes else "you choose below"
+        grid.add_row("Existing", f"{len(existing)} images already exist, {action}")
+    minutes, seconds = divmod(int(work.estimate(settings)), 60)
+    grid.add_row("Estimate", f"about {minutes}m {seconds:02d}s")
+    grid.add_row("Output", str(settings.out_dir))
+    console.print(Panel(grid, title="[bold]Pre-flight[/]", border_style="green4", expand=False))
+
+
+def keep_existing(work: Plan, existing: list[Capture], settings: Settings) -> None:
+    """--yes keeps existing images; otherwise ask once for all of them."""
+    choice = "s"
+    if not settings.assume_yes:
+        choice = Prompt.ask(
+            f"{len(existing)} images already exist. Overwrite, skip them or abort",
+            choices=["o", "s", "a"],
+            default="s",
+            console=console,
+        )
+    if choice == "a":
+        console.print("Aborted. Nothing was sent.")
+        raise typer.Exit(1)
+    if choice == "o":
+        return
+    for item in existing:
+        work.captures.remove(item)
+        work.outcomes += [
+            Outcome(f, item.target, Result.SKIPPED, "image exists", item.path)
+            for f in item.findings
+        ]
+
+
+def summary(outcomes: list[Outcome], settings: Settings) -> None:
+    hosts = {o.target.host for o in outcomes}
+    table = Table(header_style="bold green3", border_style="grey42", title_justify="left")
+    if len(hosts) > 1:
+        table.add_column("Host", no_wrap=True)
+    for column in ("ID", "Title", "Result", "File"):
+        table.add_column(column, overflow="fold")
+    ordered = sorted(outcomes, key=lambda o: (o.target.host, o.finding.line))
+    for item in ordered:
+        result = Text(item.result.value, style=RESULT_STYLE[item.result])
+        if item.reason:
+            result.append(f": {item.reason}", style="grey70")
+        row = [item.finding.finding_id, item.finding.title, result, _relative(item.file)]
+        if len(hosts) > 1:
+            row.insert(0, item.target.host)
+        table.add_row(*row)
+    console.print()
+    console.print(table)
+    manual = [o for o in ordered if o.result == Result.MANUAL and o.finding.manual]
+    if manual:
+        console.print()
+        console.print(Text("Manual steps", style="bold gold1"))
+        for item in manual:
+            console.print(Text(f"  {item.finding.finding_id}  {item.finding.title}", "bold"))
+            for number, step in enumerate(item.finding.manual, start=1):
+                console.print(f"    {number}. {step}", highlight=False)
+    counts = {r: sum(1 for o in outcomes if o.result == r) for r in Result}
+    line = Text()
+    for index, result in enumerate(Result):
+        if index:
+            line.append(" | ", style="grey50")
+        line.append(f"{counts[result]} {result.value}", style=RESULT_STYLE[result])
+    console.print()
+    console.print(line)
+
+
+def _relative(path: Path | None) -> str:
+    if path is None:
+        return "-"
+    try:
+        return str(path.resolve().relative_to(Path.cwd()))
+    except ValueError:
+        return str(path)
+
+
+# doctor
+
+
+def _first_line(argv: list[str]) -> str | None:
+    if shutil.which(argv[0]) is None:
+        return None
+    result = run_command(argv, 20)
+    text = (result.stdout.decode("utf-8", "replace") + "\n" + result.stderr).strip()
+    for line in text.splitlines():
+        if line.strip():
+            return line.strip()
+    return "installed"
+
+
+def _testssl() -> tuple[str | None, str | None]:
+    for name in ("testssl", "testssl.sh"):
+        path = shutil.which(name)
+        if path:
+            result = run_command([path, "--version"], 20)
+            text = result.stdout.decode("utf-8", "replace") + result.stderr
+            version = next(
+                (part for part in text.split() if part[:1].isdigit() and "." in part), "installed"
+            )
+            return path, version
+    return None, None
+
+
+def _chromium() -> tuple[bool, str]:
+    try:
+        from playwright.sync_api import sync_playwright
+    except ImportError:
+        return False, "Playwright not installed (pip install playwright)"
+    try:
+        with sync_playwright() as p:
+            browser = p.chromium.launch()
+            version = browser.version
+            browser.close()
+        return True, f"Chromium {version}"
+    except Exception as exc:  # any launch failure is a doctor result, not a crash
+        first = str(exc).strip().splitlines()[0] if str(exc).strip() else type(exc).__name__
+        return False, f"{first[:120]} (python -m playwright install chromium)"
+
+
+@app.command()
+def doctor() -> None:
+    """Check curl, testssl, Playwright with Chromium, and fonts."""
+    banner()
+    table = Table(header_style="bold green3", border_style="grey42")
+    for column in ("Check", "Status", "Detail"):
+        table.add_column(column, overflow="fold")
+
+    def row(name: str, ok: bool, detail: str, needed_for: str = "") -> None:
+        status = Text("ok", "bold green") if ok else Text("missing", "bold red")
+        table.add_row(name, status, detail + (f" (needed for {needed_for})" if needed_for else ""))
+
+    curl = _first_line(["curl", "--version"])
+    curl = " ".join(curl.split()[:2]) if curl else None
+    row("curl", curl is not None, curl or "sudo apt install curl", "" if curl else "every capture")
+    path, version = _testssl()
+    row(
+        "testssl",
+        path is not None,
+        f"{path} {version}" if path else "sudo apt install testssl.sh",
+        "TLS captures",
+    )
+    hexdump = shutil.which("hexdump")
+    row("hexdump", hexdump is not None, hexdump or "sudo apt install bsdextrautils", "testssl")
+    dns = next(
+        (shutil.which(t) for t in ("dig", "host", "drill", "nslookup") if shutil.which(t)), None
+    )
+    row("dig or host", dns is not None, dns or "sudo apt install dnsutils", "testssl")
+    ok, detail = _chromium()
+    row("Playwright and Chromium", ok, detail, "browser PoCs")
+    for style in ("regular", "bold"):
+        try:
+            row(f"Font ({style})", True, font_path(style))
+        except FileNotFoundError:
+            row(f"Font ({style})", False, "sudo apt install fonts-dejavu-core", "every image")
+    console.print(table)
+
+
+def main() -> None:
+    app()
+
+
+if __name__ == "__main__":
+    main()

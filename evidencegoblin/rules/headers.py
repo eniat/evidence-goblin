@@ -1,0 +1,175 @@
+"""HeaderGoblin: CSP, HSTS, X-Content-Type-Options, X-XSS-Protection, Referrer-Policy.
+
+ProbeGoblin judged these on the response after redirects, so the rules follow redirects
+(one request per hop, each shown, each checked against scope) and box in the last one.
+
+A policy can come from a header or a <meta> tag. ProbeGoblin marks which with [header] or
+[meta], but rich reads those as markup and drops them from saved output, so CSP rules try
+the header first and fall back to the <meta> tag when no CSP header is there.
+"""
+
+from __future__ import annotations
+
+import re
+
+from evidencegoblin.models import Finding, Result, Target
+from evidencegoblin.rules import BODY, HEADERS, Box, Rule, Unsupported, header_line
+
+CSP = "content-security-policy"
+STS = "strict-transport-security"
+CSP_TOKEN = r"(?i)^content-security-policy:.*?(?<![\w.*:/-])(<<item>>)(?![\w.-])"
+
+
+def _csp_items(finding: Finding, _target: Target) -> dict:
+    """Script sources named in Observed: 'Script sources include *, https:' and similar."""
+    text = finding.observed.text
+    for marker in ("Script sources include ", "Wildcard sources: ", "Allowlisted: "):
+        if marker in text:
+            listed = text.split(marker, 1)[1].split(" Policy: ", 1)[0]
+            items = [re.sub(r"\s*\([^)]*\)$", "", item).strip() for item in listed.split(", ")]
+            items = [item.split()[0] for item in items if item]
+            if items:
+                return {"items": items}
+    raise Unsupported(Result.FAILED, "could not read the script sources from Observed")
+
+
+def missing(title: str, header: str, label: str) -> Rule:
+    return Rule(
+        "HDR",
+        title,
+        f"curl the page following redirects; box the URL; {label} must be absent",
+        command=HEADERS,
+        follow=True,
+        absent=((header_line(header), f"{label} is present now"),),
+    )
+
+
+def header(title: str, name: str, describe: str, fallback: Rule | None = None) -> Rule:
+    return Rule(
+        "HDR",
+        title,
+        f"curl the page following redirects; box the {describe} line",
+        command=HEADERS,
+        follow=True,
+        boxes=(Box(header_line(name), describe),),
+        fallback=fallback,
+    )
+
+
+def csp_token(title: str, token: str) -> Rule:
+    return Rule(
+        "HDR",
+        title,
+        f"curl the page following redirects; box {token} in the CSP header",
+        command=HEADERS,
+        follow=True,
+        fallback=META_CSP,
+        boxes=(Box(CSP_TOKEN.replace("<<item>>", re.escape(token)), token, whole_line=False),),
+    )
+
+
+def csp_listed(title: str) -> Rule:
+    return Rule(
+        "HDR",
+        title,
+        "curl the page following redirects; box each listed source in the CSP header",
+        command=HEADERS,
+        follow=True,
+        fallback=META_CSP,
+        values=_csp_items,
+        boxes=(Box(CSP_TOKEN, "listed script source", whole_line=False, each="items"),),
+    )
+
+
+META_CSP = Rule(
+    "HDR",
+    "CSP directives ignored in meta policy",
+    "curl the page body | grep -n -i -F content-security-policy; box the <meta> CSP tag",
+    command=BODY,
+    grep="content-security-policy",
+    grep_ignore_case=True,
+    http=False,
+    boxes=(Box(r"(?i)<meta[^>]*content-security-policy[^>]*>", "<meta> CSP", whole_line=False),),
+)
+
+RULES = [
+    Rule(
+        "HDR",
+        "Content-Security-Policy not enforced",
+        "curl the page following redirects; box the Report-Only header",
+        command=HEADERS,
+        follow=True,
+        when=lambda f: f.observed.text.startswith("Report-Only only"),
+        boxes=(Box(header_line(f"{CSP}-report-only"), "Content-Security-Policy-Report-Only"),),
+        absent=((header_line(CSP), "an enforced Content-Security-Policy is present now"),),
+    ),
+    missing(
+        "Content-Security-Policy not enforced",
+        CSP,
+        "Content-Security-Policy",
+    ),
+    META_CSP,
+    csp_token("CSP allows inline scripts", "'unsafe-inline'"),
+    csp_token("CSP allows eval", "'unsafe-eval'"),
+    csp_listed("CSP allows scripts from any host or scheme"),
+    csp_listed("CSP allows wildcard subdomains for scripts"),
+    csp_listed("CSP allowlists hosts with known bypasses"),
+    header(
+        r"CSP does not restrict scripts|CSP object-src is not 'none'|CSP has no base-uri|"
+        r"CSP has duplicate directives|Multiple enforced CSP policies",
+        CSP,
+        "Content-Security-Policy",
+        fallback=META_CSP,
+    ),
+    header("HSTS sent over plain HTTP", STS, "Strict-Transport-Security"),
+    missing("Strict-Transport-Security not set", STS, "Strict-Transport-Security"),
+    header(
+        "Multiple HSTS headers|HSTS header is invalid|HSTS without includeSubDomains",
+        STS,
+        "Strict-Transport-Security",
+    ),
+    Rule(
+        "HDR",
+        "HSTS max-age is 0|HSTS max-age below one year",
+        "curl the page following redirects; box the max-age value",
+        command=HEADERS,
+        follow=True,
+        boxes=(
+            Box(
+                r"(?i)^strict-transport-security:.*?\b(max-age\s*=\s*\"?\d+\"?)",
+                "max-age",
+                whole_line=False,
+            ),
+        ),
+    ),
+    missing("X-Content-Type-Options not set", "x-content-type-options", "X-Content-Type-Options"),
+    header(
+        "X-Content-Type-Options has an unexpected value",
+        "x-content-type-options",
+        "X-Content-Type-Options",
+    ),
+    header("Deprecated X-XSS-Protection filter enabled", "x-xss-protection", "X-XSS-Protection"),
+    missing("Referrer-Policy not set", "referrer-policy", "Referrer-Policy"),
+    header(
+        "Referrer-Policy value not recognised|"
+        "Referrer-Policy (?:unsafe-url|no-referrer-when-downgrade)",
+        "referrer-policy",
+        "Referrer-Policy",
+    ),
+    Rule(
+        "HDR",
+        "Cross-origin and permissions headers",
+        "curl the page following redirects; box whichever of the four headers are set",
+        command=HEADERS,
+        follow=True,
+        boxes=tuple(
+            Box(header_line(name), name, required=False)
+            for name in (
+                "permissions-policy",
+                "cross-origin-opener-policy",
+                "cross-origin-resource-policy",
+                "cross-origin-embedder-policy",
+            )
+        ),
+    ),
+]
