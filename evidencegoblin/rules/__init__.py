@@ -100,6 +100,12 @@ class Rule:
     absent_all: bool = False  # check absent patterns in every section, not only the last
     body_lines: int | None = None  # show only this many body lines (plus boxed ones)
     blur_boxes: bool = False  # blur whatever is boxed (secrets)
+    need_any: bool = False  # optional boxes, but at least one of them must match
+    root: bool = False  # needs root (nmap UDP scans)
+    merge_stderr: bool = False  # show stderr after stdout (drawn as 2>&1)
+    # Checks the output still shows the problem (and may drop boxes that do not prove it);
+    # returns why not, which fails the capture.
+    verify: Callable[[list], str | None] | None = None
     keep: tuple[str, ...] = ()  # output lines always kept when trimming (headings)
     seconds: float = 0  # rough run time per IP, for testssl estimates
 
@@ -131,6 +137,11 @@ def base_values(finding: Finding, target: Target, match: re.Match) -> dict:
         "target": target.url,
         "target_host": target.host,
     }
+    try:
+        if parts.port:
+            values["port"] = str(parts.port)
+    except ValueError:
+        pass
     values.update({k: v for k, v in match.groupdict().items() if v is not None})
     return values
 
@@ -148,7 +159,7 @@ def all_rules() -> tuple[Rule, ...]:
     return tuple(found)
 
 
-TOOL_NAMES = {"testssl": ("testssl", "testssl.sh")}
+TOOL_NAMES = {"testssl": ("testssl", "testssl.sh"), "netexec": ("netexec", "nxc")}
 
 
 def find_tool(tool: str) -> str | None:

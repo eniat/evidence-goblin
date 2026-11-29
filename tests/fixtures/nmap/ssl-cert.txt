@@ -1,0 +1,20 @@
+Starting Nmap 7.94SVN ( https://nmap.org ) at 2026-11-29 17:30 UTC
+Nmap scan report for fs01.example.com (192.0.2.5)
+Host is up (0.000067s latency).
+
+PORT     STATE SERVICE  VERSION
+443/tcp open  ssl/http OpenSSL s_server -www httpd 
+| ssl-cert: Subject: commonName=*.example.com
+| Subject Alternative Name: DNS:*.example.com, DNS:fs01.example.com
+| Issuer: commonName=*.example.com
+| Public Key type: rsa
+| Public Key bits: 2048
+| Signature Algorithm: sha256WithRSAEncryption
+| Not valid before: 2026-11-28T16:23:22
+| Not valid after:  2026-12-28T16:23:22
+| MD5:   58b6:86a6:0aa1:7003:d110:4675:54aa:d697
+|_SHA-1: c91b:9c86:c33a:0ce1:7a87:e615:50b7:0157:4003:d36e
+|_http-trane-info: Problem with XML parsing of /evox/about
+
+Service detection performed. Please report any incorrect results at https://nmap.org/submit/ .
+Nmap done: 1 IP address (1 host up) scanned in 19.49 seconds

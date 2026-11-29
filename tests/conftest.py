@@ -65,6 +65,12 @@ class FakeRunner:
         text = self.responses.get(ip, self.responses.get(argv[-1], ""))
         return CommandResult(list(argv), text.encode(), "", self.returncode)
 
+    def tool(self, argv: list[str], timeout: float) -> CommandResult:
+        self.calls.append(list(argv))
+        joined = " ".join(argv)
+        text = next((v for k, v in self.responses.items() if k in joined), "")
+        return CommandResult(list(argv), text.encode(), "", self.returncode)
+
 
 def load_testssl(name: str) -> str:
     return (FIXTURES / "testssl" / f"{name}.txt").read_text(encoding="utf-8")

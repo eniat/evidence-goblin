@@ -1,0 +1,19 @@
+Starting Nmap 7.94SVN ( https://nmap.org ) at 2026-11-29 17:30 UTC
+Nmap scan report for 192.0.2.5
+Host is up (0.00030s latency).
+
+PORT    STATE SERVICE     VERSION
+445/tcp open  netbios-ssn Samba smbd 4.6.2
+
+Host script results:
+| smb-security-mode: 
+|   account_used: guest
+|   authentication_level: user
+|   challenge_response: supported
+|_  message_signing: disabled (dangerous, but default)
+| smb2-security-mode: 
+|   3:1:1: 
+|_    Message signing enabled but not required
+
+Service detection performed. Please report any incorrect results at https://nmap.org/submit/ .
+Nmap done: 1 IP address (1 host up) scanned in 11.52 seconds

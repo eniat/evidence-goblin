@@ -49,13 +49,9 @@ def parse_file(path: Path) -> ParseResult:
 
 def parse_text(text: str, source: str = "<text>") -> ParseResult:
     tool = detect_tool(text)
-    if tool == "portgoblin":
-        result = ParseResult(tool="portgoblin")
-        result.problems.append(
-            ParseProblem(source, 1, "PortGoblin output is not supported in this build yet")
-        )
-        return result
     lines = [line.rstrip() for line in text.replace("\r\n", "\n").split("\n")]
+    if tool == "portgoblin":
+        return _PortParser(lines, source).parse()
     if tool is None and not any(STATUS.match(line) for line in lines):
         result = ParseResult(tool="unknown")
         result.problems.append(
@@ -257,3 +253,163 @@ class _ProbeParser:
                 entries[-1][0].append(part)
                 entries[-1][1].append(raw[index])
         return [_join(p, r, self.width, VALUE_COLUMN) for p, r in entries]
+
+
+# PortGoblin
+
+PORT_HEAD = re.compile(r"^  (ISSUE|CHECK|NOTE)  ([A-Z0-9]+-\d{3})  (.+)$")
+HOST_COUNT = re.compile(r"^(.*) \((\d+ hosts?(?:, \d+ services?)?)\)$")
+PORT_LABELS = ("Hosts", "Observed", "Why", "Fix", "Reproduce", "Manual", "References")
+PORT_STATUS = {"ISSUE": Status.ISSUE, "CHECK": Status.MANUAL_CHECK, "NOTE": Status.OBSERVATION}
+PORT_WIDTH = 120  # PortGoblin always saves at 120 columns
+NEW_COMMAND = (
+    "nmap ",
+    "sudo ",
+    "netexec ",
+    "smbclient ",
+    "curl ",
+    "ftp ",
+    "ssh ",
+    "showmount ",
+    "searchsploit ",
+    "xdpyinfo ",
+    "ldapsearch ",
+    "redis-cli ",
+    "rsync ",
+)
+HOST_PREFIX = re.compile(r"^\[?[0-9A-Za-z:.%-]+\]?:\d+(?:/udp)?: ")
+
+
+def _own_lines(observed: list[str], entry: str) -> list[str]:
+    """This host's Observed line plus the lines that continue it; never another host's."""
+    prefix = entry.removesuffix("/udp")
+    own: list[str] = []
+    taking = False
+    for line in observed:
+        if HOST_PREFIX.match(line):
+            taking = line.startswith(prefix + ":") or line.startswith(entry + ":")
+        elif line.startswith("(+") and line.endswith("--verbose shows all)"):
+            taking = False
+        if taking:
+            own.append(line)
+    return own
+
+
+HOST_ENTRY = re.compile(r"^(\[?[0-9A-Za-z:.%-]+?\]?):(\d+)(/udp)?$")
+
+
+def host_url(entry: str) -> str | None:
+    """'192.0.2.5:445' gives 'tcp://192.0.2.5:445'; '/udp' entries give udp://."""
+    match = HOST_ENTRY.match(entry.strip())
+    if not match:
+        return None
+    address, port, udp = match.groups()
+    address = address.strip("[]")
+    if ":" in address:
+        address = f"[{address}]"
+    return f"{'udp' if udp else 'tcp'}://{address}:{port}"
+
+
+class _PortParser:
+    """One Target per host address; each finding is copied to every host:port it lists."""
+
+    def __init__(self, lines: list[str], source: str) -> None:
+        self.lines = lines
+        self.source = source
+        self.result = ParseResult(tool="portgoblin")
+        self.targets: dict[str, Target] = {}
+
+    def problem(self, index: int, message: str) -> None:
+        self.result.problems.append(ParseProblem(self.source, index + 1, message))
+
+    def parse(self) -> ParseResult:
+        index = 0
+        while index < len(self.lines):
+            if PORT_HEAD.match(self.lines[index]):
+                index = self._block(index)
+            else:
+                index += 1
+        self.result.targets = list(self.targets.values())
+        if not self.result.targets and not self.result.problems:
+            self.problem(0, "no PortGoblin findings found")
+        return self.result
+
+    def _block(self, start: int) -> int:
+        status, finding_id, head = PORT_HEAD.match(self.lines[start]).groups()
+        index = start + 1
+        while not HOST_COUNT.match(head) and index < len(self.lines) and self.lines[index]:
+            if self.lines[index].startswith("    "):
+                break
+            head += " " + self.lines[index].strip()  # a long head line wrapped at column 0
+            index += 1
+        counted = HOST_COUNT.match(head)
+        title = counted.group(1) if counted else head
+        fields: list[tuple[str, list[str], list[str]]] = []
+        column = None
+        while index < len(self.lines) and self.lines[index].strip():
+            line = self.lines[index]
+            label = line[4:].split("  ", 1)[0] if line.startswith("    ") else ""
+            if label in PORT_LABELS and line[4 + len(label) :].strip():
+                column = len(line) - len(line[4 + len(label) :].lstrip())
+                fields.append((label, [line[column:].strip()], [line]))
+            elif column and line.startswith(" " * column) and fields:
+                fields[-1][1].append(line.strip())
+                fields[-1][2].append(line)
+            else:
+                self.problem(index, f"{finding_id}: unexpected line in finding block")
+                break
+            index += 1
+        values = {name: (parts, raw) for name, parts, raw in fields}
+        if "Hosts" not in values:
+            self.problem(start, f"{finding_id}: finding has no Hosts line")
+            return index
+        hosts_text = _join(*values["Hosts"], PORT_WIDTH, column or 0)
+        observed = values.get("Observed", ([], []))[0]
+        reproduce = self._entries(values.get("Reproduce"), column)
+        manual = values.get("Manual", ([], []))[0]
+        refs = values.get("References", ([], []))[0]
+        for entry in [h.strip() for h in hosts_text.split(",") if h.strip()]:
+            url = host_url(entry)
+            if url is None:
+                self.problem(start, f"{finding_id}: host entry not understood: {entry}")
+                continue
+            address = entry.rsplit(":", 1)[0].strip("[]")
+            target = self.targets.get(address)
+            if target is None:
+                target = Target(url=address, host=address, ips=[address], source=self.source)
+                target.line = start + 1
+                self.targets[address] = target
+            lines = _own_lines(observed, entry)
+            target.findings.append(
+                Finding(
+                    tool="portgoblin",
+                    module="PortGoblin",
+                    finding_id=finding_id,
+                    title=title.strip(),
+                    status=PORT_STATUS[status],
+                    line=start + 1,
+                    url=url,
+                    observed=Field(lines, " ".join(lines)),
+                    why=_join(*values.get("Why", ([], [])), PORT_WIDTH, column or 0),
+                    fix=_join(*values.get("Fix", ([], [])), PORT_WIDTH, column or 0),
+                    reproduce=reproduce,
+                    manual=list(manual),
+                    refs=list(refs),
+                    source=self.source,
+                )
+            )
+        return index
+
+    @staticmethod
+    def _entries(field: tuple[list[str], list[str]] | None, column: int | None) -> list[str]:
+        if not field:
+            return []
+        parts, raw = field
+        entries: list[tuple[list[str], list[str]]] = []
+        for part, line in zip(parts, raw, strict=True):
+            if not entries or part.startswith(NEW_COMMAND):
+                entries.append(([part], [line]))
+            else:
+                entries[-1][0].append(part)
+                entries[-1][1].append(line)
+        return [_join(p, r, PORT_WIDTH, column or 0) for p, r in entries]

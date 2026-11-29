@@ -21,6 +21,9 @@ class Settings:
     max_page: int = 2_000_000  # bytes read from a page body
     max_file: int = 16384  # bytes read from exposed files (archives, logs, dumps)
     max_redirects: int = 10
+    nmap_timeout: float = 300
+    tool_timeout: float = 120  # netexec and smbclient
+    max_hosts: int | None = None  # PortGoblin: images per finding ID
     cookie: str | None = None
     headers: dict[str, str] = field(default_factory=dict)
     issues_only: bool = False

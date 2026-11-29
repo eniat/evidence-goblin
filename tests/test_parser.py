@@ -120,5 +120,5 @@ def test_tool_detection():
     assert detect_tool("PortGoblin 0.1.0 | Knocking on every door.") == "portgoblin"
     assert detect_tool("ProbeGoblin 0.1.0 | Poking around where it matters") == "probegoblin"
     result = parse_text("PortGoblin 0.1.0 | Knocking on every door.\n")
-    assert result.targets == [] and "not supported" in result.problems[0].message
+    assert result.targets == [] and "no PortGoblin findings" in result.problems[0].message
     assert parse_text("hello\n").problems[0].message.startswith("not ProbeGoblin")

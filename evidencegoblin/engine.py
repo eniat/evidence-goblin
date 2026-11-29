@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import base64
+import os
 import re
 from collections.abc import Callable
 from dataclasses import dataclass, field, replace
@@ -39,6 +40,7 @@ from evidencegoblin.rules import (
 from evidencegoblin.rules.technology import FAVICON_PIPE
 
 STATUS_LINE = re.compile(r"^HTTP/\S+ (\d{3})")
+ANSI = re.compile(r"\x1b\[[0-9;]*[A-Za-z]")
 AUTH_PLACEHOLDER = re.compile(r"-H '([^:']+): <(?:cookie|value)>'")
 SECONDS_PER_REQUEST = 1.5
 Sections = list[tuple[Line, list[Line]]]
@@ -83,7 +85,7 @@ class Capture:
 
     @property
     def requests(self) -> int:
-        if self.rule.runner == "browser":
+        if self.rule.runner in ("browser", "exec"):
             return 1
         if self.rule.runner != "curl":
             return 0
@@ -96,6 +98,8 @@ class Capture:
         if self.rule.runner == "testssl":
             per_ip = max(v.get("seconds", 30) for v in self.finding_values.values())
             return per_ip * len(self.ips)
+        if self.rule.runner == "exec":
+            return self.rule.seconds or 20
         return 0
 
     def ip_path(self, ip: str | None) -> Path:
@@ -132,9 +136,14 @@ class Plan:
         return seen
 
     def estimate(self, settings: Settings) -> float:
-        requests = sum(c.requests for c in self.captures)
+        requests = sum(c.requests for c in self.captures if c.rule.runner != "exec")
         tools = sum(c.seconds + settings.request_gap * len(c.ips) for c in self.tls)
+        tools += sum(c.seconds + settings.request_gap for c in self.tools)
         return requests * (settings.request_gap + SECONDS_PER_REQUEST) + tools
+
+    @property
+    def tools(self) -> list[Capture]:
+        return [c for c in self.captures if c.rule.runner == "exec"]
 
     @property
     def tls(self) -> list[Capture]:
@@ -188,6 +197,7 @@ def slug(text: str) -> str:
 def plan(parsed: list[ParseResult], settings: Settings) -> Plan:
     result = Plan()
     groups: dict[tuple, Capture] = {}
+    hosts: dict[str, int] = {}
     for parse in parsed:
         for target in parse.targets:
             if target.skipped_reason:
@@ -196,6 +206,12 @@ def plan(parsed: list[ParseResult], settings: Settings) -> Plan:
                 if not selected(finding, target, settings):
                     result.ignored += 1
                     continue
+                if finding.tool == "portgoblin" and settings.max_hosts is not None:
+                    hosts[finding.finding_id] = hosts.get(finding.finding_id, 0) + 1
+                    if hosts[finding.finding_id] > settings.max_hosts:
+                        reason = f"over --max-hosts {settings.max_hosts}"
+                        result.outcomes.append(Outcome(finding, target, Result.SKIPPED, reason))
+                        continue
                 outcome = _plan_one(finding, target, settings, groups)
                 if outcome:
                     result.outcomes.append(outcome)
@@ -247,6 +263,9 @@ def _plan_one(
     for tool in rule.tools:
         if find_tool(tool) is None:
             return Outcome(finding, target, Result.FAILED, f"{tool} not installed")
+    if rule.root and os.geteuid() != 0:
+        reason = "UDP scan needs root; run evidencegoblin with sudo"
+        return Outcome(finding, target, Result.FAILED, reason)
     key = (id(target), fill(rule.group, values)) if rule.group else (id(finding),)
     if key not in groups:
         groups[key] = Capture(rule, target, [], values)
@@ -353,6 +372,8 @@ class Executor:
             return self.run_testssl(capture)
         if capture.rule.runner == "browser":
             return self.run_browser(capture)
+        if capture.rule.runner == "exec":
+            return self.run_exec(capture)
         try:
             sections, missing, _ = self.curl_sections(capture)
         except NotFound:
@@ -448,6 +469,34 @@ class Executor:
             head, output = sections[-1]
             sections[-1] = (head, cut_body(output, rule.body_lines))
         return sections, missing, signature
+
+    # nmap, netexec, smbclient
+
+    def run_exec(self, capture: Capture) -> Produced:
+        rule, values = capture.rule, capture.values
+        argv = list(values["argv"]) if "argv" in values else [fill(p, values) for p in rule.command]
+        argv[0] = find_tool(argv[0]) or argv[0]
+        if argv[0] == "nmap" and ":" in values["host"]:
+            argv.insert(1, "-6")
+        timeout = self.settings.nmap_timeout if argv[0] == "nmap" else self.settings.tool_timeout
+        result = self.runner.tool(argv, timeout)
+        failure = result.failure()
+        if failure:
+            raise CaptureFailed(failure)
+        text = ANSI.sub("", result.text)
+        if rule.merge_stderr:
+            text += "\n" + ANSI.sub("", result.stderr)
+        command, spans = display(argv)
+        boxes = [spans[i] for i, part in enumerate(argv) if values["host"] in part]
+        if rule.merge_stderr:
+            command += " 2>&1"
+        output = self._output(capture, _split(text))
+        if not output:
+            raise CaptureFailed(f"{argv[0]} printed nothing")
+        sections = [(Line(command, merge(boxes), kind="command"), output)]
+        missing, _ = self.check(capture, sections)
+        title = f"{capture.id_label}  {capture.title}"
+        return Produced([render(title, sections, capture.path, self.settings)], "", missing)
 
     # browser
 
@@ -574,6 +623,13 @@ class Executor:
                 matched = matched or any(hits)
             if box.required and not matched:
                 raise NotFound(f"not in the response: {fill(box.label, values)}")
+        if rule.verify:
+            reason = rule.verify(every)
+            if reason:
+                raise NotFound(reason)
+        if rule.need_any and not any(line.boxes for line in every):
+            labels = ", ".join(fill(box.label, values) for box in rule.boxes)
+            raise NotFound(f"none of these in the output: {labels}")
         if rule.blur_boxes:
             for line in every:
                 line.blurs = merge(line.blurs + line.boxes)

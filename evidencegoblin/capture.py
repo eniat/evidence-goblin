@@ -70,6 +70,8 @@ class CommandResult:
         if self.truncated:
             return None
         name = os.path.basename(self.argv[0])
+        if name in ("smbclient", "netexec", "nxc"):
+            return None  # a refused session exits non-zero; its output is the evidence
         if name.startswith("testssl"):
             # testssl's exit code counts findings; only 240 and above are its own errors.
             if self.returncode is not None and self.returncode >= 240:
@@ -95,7 +97,12 @@ def _kill(proc: subprocess.Popen) -> None:
             continue
 
 
-def run_command(argv: list[str], timeout: float, max_bytes: int | None = None) -> CommandResult:
+def run_command(
+    argv: list[str],
+    timeout: float,
+    max_bytes: int | None = None,
+    env: dict[str, str] | None = None,
+) -> CommandResult:
     """Run argv with a hard time limit, reading at most max_bytes of stdout.
 
     The program runs in its own process group, so a timeout, the byte cap or Ctrl+C
@@ -109,6 +116,7 @@ def run_command(argv: list[str], timeout: float, max_bytes: int | None = None) -
             stdout=subprocess.PIPE,
             stderr=subprocess.PIPE,
             start_new_session=True,
+            env=env,
         )
     except OSError as exc:
         result.error = f"{argv[0]} could not start: {exc.strerror or exc}"
@@ -187,6 +195,15 @@ class Runner:
             return run_command(argv, self.settings.curl_timeout, max_bytes)
         finally:
             self.requests += 1
+            self.pacer.done()
+
+    def tool(self, argv: list[str], timeout: float) -> CommandResult:
+        """nmap, netexec or smbclient, with colour and paging turned off."""
+        env = dict(os.environ, NO_COLOR="1", TERM="dumb")
+        self.pacer.wait()
+        try:
+            return run_command(argv, timeout, self.settings.max_page, env)
+        finally:
             self.pacer.done()
 
     def testssl(self, argv: list[str]) -> CommandResult:

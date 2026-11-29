@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import os
 import shutil
 from pathlib import Path
 
@@ -20,7 +21,7 @@ from evidencegoblin.engine import Capture, Plan, plan, run
 from evidencegoblin.models import Outcome, ParseResult, Result
 from evidencegoblin.parser import parse_file
 from evidencegoblin.render import font_path
-from evidencegoblin.rules import MANUAL, SKIP, Rule, all_rules
+from evidencegoblin.rules import MANUAL, SKIP, Rule, all_rules, find_tool
 
 app = typer.Typer(
     add_completion=False,
@@ -51,7 +52,7 @@ def root(
         False, "--version", callback=_version, is_eager=True, help="Show the version and exit."
     ),
 ) -> None:
-    """EvidenceGoblin: report-ready PoC images from ProbeGoblin output."""
+    """EvidenceGoblin: report-ready PoC images from ProbeGoblin and PortGoblin output."""
 
 
 def fail(message: str, code: int = 2) -> None:
@@ -83,7 +84,7 @@ def banner() -> None:
 
 @app.command()
 def capture(
-    files: list[Path] = typer.Argument(..., help="ProbeGoblin output saved with --save."),
+    files: list[Path] = typer.Argument(..., help="ProbeGoblin or PortGoblin --save output."),
     issues_only: bool = typer.Option(False, "--issues-only", help="Only ISSUE findings."),
     only: str | None = typer.Option(None, "--only", help="IDs, e.g. HDR-001,host:TLS-005"),
     skip: str | None = typer.Option(None, "--skip", help="Module prefixes or IDs, e.g. WAF,TEC"),
@@ -93,11 +94,15 @@ def capture(
     cookie: str | None = typer.Option(None, "--cookie", help="Cookie header to send."),
     header: list[str] = typer.Option(None, "--header", help="Extra header 'Name: value'."),
     wrap: int = typer.Option(140, "--wrap", min=40, help="Characters before lines wrap."),
+    max_hosts: int | None = typer.Option(
+        None, "--max-hosts", min=1, help="PortGoblin: images per finding ID (first N hosts)."
+    ),
 ) -> None:
-    """Capture PoC images for the findings in saved ProbeGoblin output."""
+    """Capture PoC images for the findings in saved ProbeGoblin or PortGoblin output."""
     settings = Settings(
         out_dir=out,
         wrap=wrap,
+        max_hosts=max_hosts,
         cookie=cookie,
         headers=dict(parse_header(h) for h in header or []),
         issues_only=issues_only,
@@ -144,10 +149,16 @@ def preflight(work: Plan, settings: Settings, existing: list[Capture]) -> None:
     grid = Table.grid(padding=(0, 2))
     grid.add_column(style="bold green3", no_wrap=True)
     grid.add_column()
+    bare = [t.host for t in work.targets if t.url == t.host]  # PortGoblin hosts
     for target in work.targets:
+        if target.url == target.host:
+            continue
         grid.add_row("Target", Text(target.url, style="bold"))
         label = "Pinned" if target.pinned_ip else "Resolved"
         grid.add_row(label, ", ".join(target.ips) or "-")
+    if bare:
+        shown = ", ".join(bare[:12]) + (f" (+{len(bare) - 12} more)" if len(bare) > 12 else "")
+        grid.add_row("Hosts", f"{len(bare)}: {shown}")
     requests = sum(c.requests for c in work.captures)
     grid.add_row(
         "Captures",
@@ -158,6 +169,13 @@ def preflight(work: Plan, settings: Settings, existing: list[Capture]) -> None:
     if requests:
         tools.append(f"curl, up to {requests} requests")
     loads = sum(1 for c in work.captures if c.rule.runner == "browser")
+    tool_runs: dict[str, int] = {}
+    for capture in work.tools:
+        name = capture.values.get("argv", capture.rule.command or ["?"])[0]
+        name = os.path.basename(str(name))
+        tool_runs[name] = tool_runs.get(name, 0) + 1
+    for name, count in tool_runs.items():
+        tools.append(f"{name}, {count} runs")
     if loads:
         tools.append(f"Chromium, {loads} page loads (target hosts only)")
     if work.tls:
@@ -328,6 +346,15 @@ def doctor() -> None:
         (shutil.which(t) for t in ("dig", "host", "drill", "nslookup") if shutil.which(t)), None
     )
     row("dig or host", dns is not None, dns or "sudo apt install dnsutils", "testssl")
+    nmap = _first_line(["nmap", "--version"])
+    row("nmap", nmap is not None, nmap or "sudo apt install nmap", "PortGoblin captures")
+    smb = find_tool("netexec") or find_tool("smbclient")
+    row(
+        "netexec or smbclient",
+        smb is not None,
+        smb or "sudo apt install netexec smbclient",
+        "PortGoblin SMB sessions",
+    )
     ok, detail = _chromium()
     row("Playwright and Chromium", ok, detail, "browser PoCs")
     for style in ("regular", "bold"):
@@ -348,6 +375,10 @@ def _command_text(rule: Rule) -> str:
         return "testssl --color 0 --warnings batch --quiet <flag> --ip <ip> <url>"
     if rule.runner == "browser":
         return "Chromium (Playwright)"
+    if rule.runner == "exec":
+        if not rule.command:
+            return "netexec or smbclient, exactly as PortGoblin ran it"
+        return " ".join(rule.command).replace("<<", "<").replace(">>", ">")
     url = rule.url.replace("<<", "<").replace(">>", ">")
     text = " ".join([*rule.command, url]).replace("<<", "<").replace(">>", ">")
     if rule.grep:

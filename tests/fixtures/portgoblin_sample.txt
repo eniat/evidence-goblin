@@ -1,0 +1,81 @@
+PortGoblin 0.1.0 | Knocking on every door
+
+╭──────────────────────────────────────────────────────────────────────────────────────────────────────────────────────╮
+│ Mode     Internal | Normal (-T3)                                                                                     │
+│ Targets  192.0.2.0/28 (16 hosts)                                                                                     │
+│ Live     3 hosts | 9 TCP open | 1 UDP open | 4 UDP open|filtered                                                     │
+╰──────────────────────────────────────────────────────────────────────────────────────────────────────────────────────╯
+
+Quick wins   5 issues | 1 manual check
+
+  ISSUE  SMB-001  SMB signing not required (2 hosts)
+    Hosts          192.0.2.5:445, 192.0.2.6:445                                                                         
+    Observed       192.0.2.5:445: SMBv2+: Message signing enabled but not required                                      
+                   192.0.2.6:445: SMBv2+: Message signing enabled but not required                                      
+    Why            Reason it matters.                                                                                   
+    Fix            Require SMB signing (Group Policy: Microsoft network server: Digitally sign communications           
+                   (always); Samba: server signing = mandatory).                                                        
+    Reproduce      nmap -Pn -sV --script smb2-security-mode -p 445 192.0.2.5                                            
+                   netexec smb 192.0.2.5  (shows signing:False)                                                         
+
+  ISSUE  SMB-003  SMB null session share listing (1 host)
+    Hosts          192.0.2.5:445                                                        
+    Observed       192.0.2.5:445: public (READ), finance (no access), IPC$ (no access)  
+    Why            Reason it matters.                                                   
+    Reproduce      netexec smb 192.0.2.5 -u '' -p '' --shares                           
+
+  ISSUE  SSH-001  Weak SSH algorithms offered (1 host)
+    Hosts          192.0.2.7:22                                                                                         
+    Observed       192.0.2.7:22: diffie-hellman-group1-sha1 (1024-bit group with SHA-1 (RFC 9142)), aes128-cbc (CBC     
+                   mode), hmac-md5 (MD5)                                                                                
+    Why            Reason it matters.                                                                                   
+    Reproduce      nmap -Pn -sV --script ssh2-enum-algos -p 22 192.0.2.7                                                
+
+  ISSUE  SNMP-001  SNMP community public readable (1 host)
+    Hosts          192.0.2.6:161                                                                                       
+    Observed       192.0.2.6:161: sysDescr Linux printer 4.19.0                                                        
+    Why            Reason it matters.                                                                                  
+    Reproduce      sudo nmap -Pn -sV -sU --script snmp-sysdescr --script-args 'snmpcommunity=public' -p 161 192.0.2.6  
+
+  ISSUE  TLS-001  Legacy SSL or TLS protocol offered (7 hosts)
+    Hosts          192.0.2.5:443, 192.0.2.6:443, 192.0.2.7:443, 192.0.2.8:443, 192.0.2.9:443, 192.0.2.10:443,           
+                   192.0.2.11:443                                                                                       
+    Observed       192.0.2.5:443: TLSv1.0, TLSv1.1                                                                      
+                   192.0.2.6:443: TLSv1.0, TLSv1.1                                                                      
+                   192.0.2.7:443: TLSv1.0, TLSv1.1                                                                      
+                   192.0.2.8:443: TLSv1.0, TLSv1.1                                                                      
+                   192.0.2.9:443: TLSv1.0, TLSv1.1                                                                      
+                   (+2 more, --verbose shows all)                                                                       
+    Why            Reason it matters.                                                                                   
+    Fix            Offer TLS 1.2 and 1.3 only.                                                                          
+    Reproduce      nmap -Pn -sV --script ssl-enum-ciphers -p 443 192.0.2.5                                              
+                   nmap -Pn -sV --script ssl-enum-ciphers -p 443 192.0.2.6                                              
+
+  CHECK  VER-001  OpenSSH 7.2p2: KEV-listed CVE and Metasploit module (1 host)
+    Hosts          192.0.2.7:22                                            
+    Observed       192.0.2.7:22: OpenSSH 7.2p2                             
+                     CVE-2016-6210 CVSS 5.9                                
+                     (version-based, unconfirmed)                          
+    Why            Reason it matters.                                      
+    Reproduce      nmap -Pn -sV -p 22 192.0.2.7                            
+                   searchsploit --cve CVE-2016-6210                        
+    Manual         Confirm the exact version and patch level on the host.  
+
+Observations   1
+
+  NOTE  RDP-002  RDP discloses host and domain names (1 host)
+    Hosts          192.0.2.8:3389                                                                                       
+    Observed       192.0.2.8:3389: NetBIOS_Domain_Name=CORP, NetBIOS_Computer_Name=WS01,                                
+                   DNS_Domain_Name=corp.example.com, DNS_Computer_Name=ws01.corp.example.com,                           
+                   Product_Version=10.0.19041                                                                           
+    Why            Reason it matters.                                                                                   
+    Reproduce      nmap -Pn -sV --script rdp-ntlm-info -p 3389 192.0.2.8                                                
+
+Hosts                                                 
+                                                      
+  Host        Hostname           TCP open   UDP open  
+ ──────────────────────────────────────────────────── 
+  192.0.2.5   fs01.example.com   22, 445    -         
+                                                      
+Passed checks
+FTP-001 Anonymous FTP login allowed  1 host  
