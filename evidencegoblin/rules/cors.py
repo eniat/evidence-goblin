@@ -11,7 +11,6 @@ from urllib.parse import urlsplit
 from evidencegoblin.models import Finding, Result, Target
 from evidencegoblin.rules import HEADERS, Box, Rule, Unsupported, header_line
 
-ACAO = header_line("access-control-allow-origin")
 ACAC = header_line("access-control-allow-credentials")
 
 

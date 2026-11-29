@@ -10,7 +10,7 @@ from __future__ import annotations
 import re
 import shutil
 import subprocess
-from dataclasses import dataclass, field, replace
+from dataclasses import dataclass, field
 from functools import lru_cache
 from pathlib import Path
 
@@ -323,8 +323,3 @@ def render(
     path.parent.mkdir(parents=True, exist_ok=True)
     image.save(path, "PNG")
     return path
-
-
-def with_blur(line: Line, extra: list[re.Pattern] | None = None) -> Line:
-    """The line with default and extra blur spans added."""
-    return replace(line, blurs=merge(line.blurs + blur_spans(line.text, extra)))

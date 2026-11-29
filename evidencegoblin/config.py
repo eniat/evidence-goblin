@@ -19,7 +19,6 @@ class Settings:
     testssl_timeout: float = 600
     request_gap: float = 1.0  # seconds between curl requests
     max_page: int = 2_000_000  # bytes read from a page body
-    max_file: int = 16384  # bytes read from exposed files (archives, logs, dumps)
     max_redirects: int = 10
     nmap_timeout: float = 300
     tool_timeout: float = 120  # netexec and smbclient

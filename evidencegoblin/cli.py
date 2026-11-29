@@ -4,6 +4,8 @@ from __future__ import annotations
 
 import os
 import shutil
+import subprocess
+import sys
 from pathlib import Path
 
 import typer
@@ -320,7 +322,7 @@ def _chromium() -> tuple[bool, str]:
 
 @app.command()
 def doctor() -> None:
-    """Check curl, testssl, Playwright with Chromium, and fonts."""
+    """Check curl, testssl, nmap, SMB tools, Playwright with Chromium, and fonts."""
     banner()
     table = Table(header_style="bold green3", border_style="grey42")
     for column in ("Check", "Status", "Detail"):
@@ -363,6 +365,22 @@ def doctor() -> None:
         except FileNotFoundError:
             row(f"Font ({style})", False, "sudo apt install fonts-dejavu-core", "every image")
     console.print(table)
+
+
+# setup
+
+
+@app.command()
+def setup() -> None:
+    """Download Chromium for the browser PoCs (Playwright's own copy)."""
+    banner()
+    console.print("Downloading Chromium for Playwright. This can take a few minutes.")
+    result = subprocess.run(
+        [sys.executable, "-m", "playwright", "install", "chromium"], check=False
+    )
+    if result.returncode != 0:
+        fail("Chromium download failed; see the output above", code=1)
+    console.print("Done. Run evidencegoblin doctor to check everything else.")
 
 
 # rules
