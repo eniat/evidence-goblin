@@ -52,6 +52,9 @@ target-version = "py311"
 select = ["E", "F", "W", "I", "N", "B", "UP", "SIM"]
 ignore = ["UP042"]  # Status(str, Enum) matches the Goblin results model
 
+[tool.ruff.lint.per-file-ignores]
+"evidencegoblin/art.py" = ["E501"]  # the FIGlet title is 101 characters wide
+
 [tool.ruff.lint.flake8-bugbear]
 extend-immutable-calls = ["typer.Argument", "typer.Option"]
 

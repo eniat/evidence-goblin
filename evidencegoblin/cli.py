@@ -15,7 +15,7 @@ from rich.prompt import Confirm, Prompt
 from rich.table import Table
 from rich.text import Text
 
-from evidencegoblin import TAGLINE, __version__
+from evidencegoblin import TAGLINE, __version__, art
 from evidencegoblin.browser import chromium_path
 from evidencegoblin.capture import run_command
 from evidencegoblin.config import Settings
@@ -73,12 +73,86 @@ def parse_header(value: str) -> tuple[str, str]:
     return name.strip(), rest.strip()
 
 
-def banner() -> None:
+TITLE_SHADES = [
+    "#b6f07a",
+    "#9be564",
+    "#86d856",
+    "#6fc947",
+    "#5ab83a",
+    "#47a52f",
+    "#389326",
+    "#2c821e",
+]
+GOBLIN_SHADES = (
+    ["#a8ec6c"] * 4 + ["#93e05c"] * 5 + ["#7fd24f"] * 6 + ["#6cc544"] * 6 + ["#5ab83a"] * 7
+)
+CAMERA_STYLE = "grey70"
+LENS_STYLE = "cornflower_blue"
+FLASH_STYLE = "bold yellow"
+TITLE_GAP = 2
+
+
+def _goblin_row(row: int) -> Text:
+    line = art.GOBLIN_CAMERA[row].ljust(art.ART_WIDTH)
+    text = Text()
+    for col, char in enumerate(line):
+        if char == " ":
+            text.append(char)
+        elif art.is_flash(row, col):
+            text.append(char, FLASH_STYLE)
+        elif art.is_lens(row, col):
+            text.append(char, LENS_STYLE)
+        elif art.is_camera(row, col):
+            text.append(char, CAMERA_STYLE)
+        else:
+            text.append(char, GOBLIN_SHADES[min(row, len(GOBLIN_SHADES) - 1)])
+    return text
+
+
+def art_lines(width: int) -> list[Text]:
+    """The goblin with the title beside it if it fits: one line, then Evidence over Goblin,
+    then the goblin alone. Narrower than the goblin, no art at all."""
+    if width < art.ART_WIDTH:
+        return []
+    # (line, shade) per title row; each word gets its own top to bottom gradient.
+    title: list[tuple[str, str]] = []
+    for blocks in ([art.TITLE_WIDE], [art.TITLE_EVIDENCE, art.TITLE_GOBLIN]):
+        widest = max(len(line) for block in blocks for line in block)
+        if art.ART_WIDTH + TITLE_GAP + widest <= width:
+            for number, block in enumerate(blocks):
+                if number:
+                    title.append(("", ""))
+                title += [
+                    (line, TITLE_SHADES[i % len(TITLE_SHADES)]) for i, line in enumerate(block)
+                ]
+            break
+    rows = len(art.GOBLIN_CAMERA)
+    start = (rows - len(title)) // 2
+    lines = []
+    for row in range(rows):
+        text = _goblin_row(row)
+        index = row - start
+        if 0 <= index < len(title) and title[index][0]:
+            line, shade = title[index]
+            text.append(" " * TITLE_GAP + line, f"bold {shade}")
+        text.rstrip()
+        lines.append(text)
+    return lines
+
+
+def banner(out: Console | None = None) -> None:
+    """The art on an interactive colour terminal, then the name and tagline line."""
+    out = out or console
+    if out.is_terminal and out.color_system and not out.no_color:
+        for line in art_lines(out.width):
+            out.print(line, no_wrap=True, crop=True)
+        if out.width >= art.ART_WIDTH:
+            out.print()
     line = Text(f"EvidenceGoblin {__version__}", style="bold green3")
     line.append(" | ", style="grey50")
     line.append(TAGLINE, style="italic grey70")
-    console.print(line)
-    console.print()
+    out.print(line)
+    out.print()
 
 
 # capture
