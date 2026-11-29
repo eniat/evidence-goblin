@@ -111,5 +111,6 @@ def test_supplied_cookie_is_blurred_in_the_command(tmp_path):
     settings = fast_settings(tmp_path, cookie="sid=secretvalue")
     work = plan(parsed(finding), settings)
     executor = Executor(settings, FakeRunner({URL: http("200", "server: nginx/1.18.0")}))
-    (command, _), *_ = executor.sections(work.captures[0])
+    sections, _, _ = executor.curl_sections(work.captures[0])
+    (command, _), *_ = sections
     assert [command.text[s:e] for s, e in command.blurs] == ["secretvalue"]

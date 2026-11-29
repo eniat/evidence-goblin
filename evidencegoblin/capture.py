@@ -33,6 +33,18 @@ CURL_ERRORS = {
     60: "certificate not trusted",
 }
 CERT_ERRORS = {51, 60}
+TESTSSL_ERRORS = {
+    255: "bash version too old",
+    254: "command line not understood",
+    251: "feature not supported",
+    250: "problem with its OpenSSL binary",
+    249: "DNS lookup tools missing (dig or host)",
+    248: "client problem",
+    247: "could not resolve the host or IP",
+    246: "could not connect",
+    245: "unexpected state",
+    244: "missing resources",
+}
 
 
 @dataclass
@@ -57,8 +69,14 @@ class CommandResult:
             return "timeout"
         if self.truncated:
             return None
+        name = os.path.basename(self.argv[0])
+        if name.startswith("testssl"):
+            # testssl's exit code counts findings; only 240 and above are its own errors.
+            if self.returncode is not None and self.returncode >= 240:
+                meaning = TESTSSL_ERRORS.get(self.returncode, "error")
+                return f"testssl exit {self.returncode} ({meaning})"
+            return None
         if self.returncode not in (0, None):
-            name = os.path.basename(self.argv[0])
             if name == "curl":
                 meaning = CURL_ERRORS.get(self.returncode, "error")
                 return f"curl exit {self.returncode} ({meaning})"
@@ -170,6 +188,21 @@ class Runner:
         finally:
             self.requests += 1
             self.pacer.done()
+
+    def testssl(self, argv: list[str]) -> CommandResult:
+        self.pacer.wait()
+        try:
+            return run_command(argv, self.settings.testssl_timeout)
+        finally:
+            self.pacer.done()
+
+
+def testssl_argv(name: str, flags: tuple[str, ...], url: str, ip: str | None) -> list[str]:
+    """testssl with plain output, no prompts, no banner, and only the flags given."""
+    argv = [name, "--color", "0", "--warnings", "batch", "--quiet", *flags]
+    if ip:
+        argv += ["--ip", ip]
+    return [*argv, url]
 
 
 def curl_argv(

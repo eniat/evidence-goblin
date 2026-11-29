@@ -110,7 +110,7 @@ def capture(
     if not any(p.targets for p in parsed):
         fail("no targets found in the input", code=1)
     work = plan(parsed, settings)
-    existing = [c for c in work.captures if c.path.exists()]
+    existing = [c for c in work.captures if any(path.exists() for path in c.paths)]
     preflight(work, settings, existing)
     if existing and not settings.overwrite:
         keep_existing(work, existing, settings)
@@ -152,7 +152,13 @@ def preflight(work: Plan, settings: Settings, existing: list[Capture]) -> None:
         f"{len(work.captures)} images from "
         f"{sum(len(c.findings) for c in work.captures)} findings",
     )
-    grid.add_row("Tools", f"curl, up to {requests} requests, one at a time, 1 s apart")
+    tools = []
+    if requests:
+        tools.append(f"curl, up to {requests} requests")
+    if work.tls:
+        runs = sum(len(c.ips) for c in work.tls)
+        tools.append(f"testssl, {runs} runs (one per IP, only the flags needed)")
+    grid.add_row("Tools", "; ".join(tools) + ", one at a time, 1 s apart" if tools else "none")
     counts = {r: sum(1 for o in work.outcomes if o.result == r) for r in Result}
     grid.add_row(
         "Not captured",
@@ -208,7 +214,8 @@ def summary(outcomes: list[Outcome], settings: Settings) -> None:
         result = Text(item.result.value, style=RESULT_STYLE[item.result])
         if item.reason:
             result.append(f": {item.reason}", style="grey70")
-        row = [item.finding.finding_id, item.finding.title, result, _relative(item.file)]
+        files = "\n".join(_relative(f) for f in [item.file, *item.extra_files] if f) or "-"
+        row = [item.finding.finding_id, item.finding.title, result, files]
         if len(hosts) > 1:
             row.insert(0, item.target.host)
         table.add_row(*row)

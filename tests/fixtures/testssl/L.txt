@@ -1,0 +1,15 @@
+
+ Start 2026-11-28 16:24:47        -->> 192.0.2.10:443 (app.example.com) <<--
+
+ A record via:           supplied IP "192.0.2.10"
+ rDNS (192.0.2.10):       --
+ Service detected:       HTTP
+
+ Testing for LUCKY13 vulnerability 
+
+ LUCKY13 (CVE-2013-0169), experimental     potentially VULNERABLE, uses obsolete cipher block chaining ciphers with TLS, see server prefs.
+
+
+ Done 2026-11-28 16:24:49 [   4s] -->> 192.0.2.10:443 (app.example.com) <<--
+
+

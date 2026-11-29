@@ -4,7 +4,6 @@ from __future__ import annotations
 
 import base64
 import re
-import shutil
 from collections.abc import Callable
 from dataclasses import dataclass, field, replace
 from pathlib import Path
@@ -20,6 +19,7 @@ from evidencegoblin.capture import (
     display,
     grep_command,
     grep_fixed,
+    testssl_argv,
 )
 from evidencegoblin.config import Settings
 from evidencegoblin.models import EVIDENCED, Finding, Outcome, ParseResult, Result, Status, Target
@@ -28,17 +28,20 @@ from evidencegoblin.rules import (
     BROWSER,
     MANUAL,
     SKIP,
+    Box,
     Rule,
     Unsupported,
     base_values,
     fill,
     find_rule,
+    find_tool,
 )
 from evidencegoblin.rules.technology import FAVICON_PIPE
 
 STATUS_LINE = re.compile(r"^HTTP/\S+ (\d{3})")
 AUTH_PLACEHOLDER = re.compile(r"-H '([^:']+): <(?:cookie|value)>'")
 SECONDS_PER_REQUEST = 1.5
+Sections = list[tuple[Line, list[Line]]]
 
 
 class CaptureFailed(Exception):  # noqa: N818 (an outcome, not a crash)
@@ -55,6 +58,7 @@ class Capture:
     target: Target
     findings: list[Finding]
     values: dict
+    finding_values: dict[int, dict] = field(default_factory=dict)  # id(finding) -> values
     path: Path = Path()
 
     @property
@@ -71,8 +75,42 @@ class Capture:
         return self.findings[0].title
 
     @property
+    def ips(self) -> list[str | None]:
+        """Addresses testssl runs against, one run each."""
+        if self.target.pinned_ip:
+            return [self.target.pinned_ip]
+        return list(self.target.ips) or [None]
+
+    @property
     def requests(self) -> int:
+        if self.rule.runner != "curl":
+            return 0
         return 2 if self.rule.follow else 1
+
+    @property
+    def seconds(self) -> float:
+        if self.rule.runner == "testssl":
+            per_ip = max(v.get("seconds", 30) for v in self.finding_values.values())
+            return per_ip * len(self.ips)
+        return 0
+
+    def ip_path(self, ip: str | None) -> Path:
+        tag = re.sub(r"[^A-Za-z0-9.]", "_", ip or "default")
+        return self.path.with_name(f"{self.path.stem}_{tag}.png")
+
+    @property
+    def paths(self) -> list[Path]:
+        """Every file this capture could write."""
+        if self.rule.runner == "testssl" and len(self.ips) > 1:
+            return [self.path, *(self.ip_path(ip) for ip in self.ips)]
+        return [self.path]
+
+
+@dataclass
+class Produced:
+    files: list[Path]
+    note: str = ""
+    missing: dict[int, str] = field(default_factory=dict)  # id(finding) -> reason
 
 
 @dataclass
@@ -91,7 +129,12 @@ class Plan:
 
     def estimate(self, settings: Settings) -> float:
         requests = sum(c.requests for c in self.captures)
-        return requests * (settings.request_gap + SECONDS_PER_REQUEST)
+        tools = sum(c.seconds + settings.request_gap * len(c.ips) for c in self.tls)
+        return requests * (settings.request_gap + SECONDS_PER_REQUEST) + tools
+
+    @property
+    def tls(self) -> list[Capture]:
+        return [c for c in self.captures if c.rule.runner == "testssl"]
 
 
 # Selection and planning
@@ -194,13 +237,13 @@ def _plan_one(
     if auth:
         return Outcome(finding, target, Result.FAILED, auth)
     for tool in rule.tools:
-        if shutil.which(tool) is None:
+        if find_tool(tool) is None:
             return Outcome(finding, target, Result.FAILED, f"{tool} not installed")
     key = (id(target), fill(rule.group, values)) if rule.group else (id(finding),)
-    if key in groups:
-        groups[key].findings.append(finding)
-    else:
-        groups[key] = Capture(rule, target, [finding], values)
+    if key not in groups:
+        groups[key] = Capture(rule, target, [], values)
+    groups[key].findings.append(finding)
+    groups[key].finding_values[id(finding)] = values
     return None
 
 
@@ -230,9 +273,31 @@ def _location(lines: list[str]) -> tuple[int | None, str | None]:
 
 def _split(text: str) -> list[str]:
     lines = text.split("\n")
-    if lines and lines[-1] == "":
+    while lines and not lines[-1].strip():
         lines.pop()
+    while lines and not lines[0].strip():
+        lines.pop(0)
     return lines
+
+
+def _mark(line: Line, regex: re.Pattern, box: Box) -> bool:
+    """Box what regex matches in line. True if anything was boxed."""
+    if box.whole_line:
+        if regex.search(line.text):
+            line.boxes = merge([*line.boxes, (0, len(line.text))])
+            return True
+        return False
+    marked = False
+    for found in regex.finditer(line.text):
+        group = 1 if regex.groups else 0
+        start, end = found.span(group)
+        if start != -1 and end > start:
+            line.boxes = merge([*line.boxes, (start, end)])
+            marked = True
+        elif box.line_fallback:
+            line.boxes = merge([*line.boxes, (0, len(line.text))])
+            marked = True
+    return marked
 
 
 @dataclass
@@ -240,16 +305,20 @@ class Executor:
     settings: Settings
     runner: Runner
 
-    def run(self, capture: Capture) -> Path:
+    def run(self, capture: Capture) -> Produced:
+        if capture.rule.runner == "testssl":
+            return self.run_testssl(capture)
         try:
-            sections = self.sections(capture)
+            sections, missing, _ = self.curl_sections(capture)
         except NotFound:
             if capture.rule.fallback is None:
                 raise
             capture = replace(capture, rule=capture.rule.fallback)
-            sections = self.sections(capture)
+            sections, missing, _ = self.curl_sections(capture)
         title = f"{capture.id_label}  {capture.title}"
-        return render(title, sections, capture.path, self.settings)
+        return Produced([render(title, sections, capture.path, self.settings)], "", missing)
+
+    # curl
 
     def _request(self, capture: Capture, options: list[str], url: str) -> CommandResult:
         limit = capture.rule.max_bytes or self.settings.max_page
@@ -286,11 +355,22 @@ class Executor:
             results.append(self._request(capture, options, url))
         return results
 
-    def sections(self, capture: Capture) -> list[tuple[Line, list[Line]]]:
-        rule, values = capture.rule, capture.values
-        extra = [re.compile(p) for p in rule.blur]
+    def _blur(self, capture: Capture) -> list[re.Pattern]:
+        extra = [re.compile(p) for p in capture.rule.blur]
         extra += [re.compile(f"({re.escape(v)})") for v in self.settings.headers.values() if v]
-        sections: list[tuple[Line, list[Line]]] = []
+        return extra
+
+    def _output(self, capture: Capture, lines: list[str]) -> list[Line]:
+        extra = self._blur(capture)
+        keep = [re.compile(k) for k in capture.rule.keep]
+        return [
+            Line(text, blurs=blur_spans(text, extra), keep=any(k.search(text) for k in keep))
+            for text in lines
+        ]
+
+    def curl_sections(self, capture: Capture) -> tuple[Sections, dict[int, str], list[str]]:
+        rule, values = capture.rule, capture.values
+        sections: Sections = []
         for result in self.responses(capture):
             command, spans = display(result.argv)
             boxes = [spans[-1]]
@@ -308,51 +388,115 @@ class Executor:
                 command += " | " + FAVICON_PIPE
             else:
                 lines = _split(result.text)
-            output = [Line(text, blurs=blur_spans(text, extra)) for text in lines]
+            output = self._output(capture, lines)
             if result.truncated:
                 output.append(Line(f"# output cut at {len(result.stdout)} bytes", kind="caption"))
-            head = Line(
-                command, boxes=merge(boxes), blurs=blur_spans(command, extra), kind="command"
-            )
-            sections.append((head, output))
-        self.check(capture, sections)
-        return sections
+            blurs = blur_spans(command, self._blur(capture))
+            sections.append((Line(command, merge(boxes), blurs, kind="command"), output))
+        missing, signature = self.check(capture, sections)
+        return sections, missing, signature
 
-    def check(self, capture: Capture, sections: list[tuple[Line, list[Line]]]) -> None:
-        """Place every box. A required box that matches nothing fails the capture."""
+    # testssl
+
+    def run_testssl(self, capture: Capture) -> Produced:
+        """One run per IP. Identical boxed lines give one image, otherwise one per IP."""
+        name = find_tool("testssl") or "testssl"
+        flags = tuple(capture.values["flags"])
+        good: list[tuple[str | None, Sections, dict[int, str], list[str]]] = []
+        problems: list[str] = []
+        for ip in capture.ips:
+            argv = testssl_argv(name, flags, capture.target.url, ip)
+            result = self.runner.testssl(argv)
+            failure = result.failure()
+            if failure is None and not _split(result.text):
+                failure = "testssl printed nothing"
+            if failure:
+                problems.append(f"{ip or capture.target.host}: {failure}")
+                continue
+            command, spans = display(argv)
+            head = Line(command, [spans[-1]], kind="command")
+            sections = [(head, self._output(capture, _split(result.text)))]
+            try:
+                missing, signature = self.check(capture, sections)
+            except NotFound as exc:
+                problems.append(f"{ip or capture.target.host}: {exc}")
+                continue
+            good.append((ip, sections, missing, signature))
+        if not good:
+            raise CaptureFailed("; ".join(problems))
+        title = f"{capture.id_label}  {capture.title}"
+        signatures = {tuple(item[3]) for item in good}
+        if len(signatures) == 1:
+            ip, sections, missing, _ = good[0]
+            note = f"same on all {len(good)} IPs" if len(good) > 1 else ""
+            note = "; ".join(filter(None, [note, *problems]))
+            return Produced([render(title, sections, capture.path, self.settings)], note, missing)
+        files = []
+        for ip, sections, _missing, _ in good:
+            path = capture.ip_path(ip)
+            files.append(render(f"{title}  ({ip})", sections, path, self.settings))
+        missing = {}
+        for finding in capture.findings:
+            seen_on = [ip for ip, _, gaps, _ in good if id(finding) not in gaps]
+            if not seen_on:
+                missing[id(finding)] = good[0][2][id(finding)]
+        note = "; ".join(["differs per IP, one image each", *problems])
+        return Produced(files, note, missing)
+
+    # boxes
+
+    def check(self, capture: Capture, sections: Sections) -> tuple[dict[int, str], list[str]]:
+        """Place every box and return (findings not found, text of every boxed line).
+
+        A required box that matches nothing raises NotFound. With per_finding boxes, a
+        finding whose own pattern matches nothing is returned as missing instead, unless
+        none of them matched.
+        """
         rule, values = capture.rule, capture.values
         last = sections[-1][1]
         start = _last_status([line.text for line in last]) or 0
         if rule.http and _last_status([line.text for line in last]) is None:
             raise CaptureFailed("no HTTP response in the output")
-        last_lines = last[start:]
+        last_lines = [line for line in last[start:] if line.kind == "output"]
         every = [line for _, output in sections for line in output if line.kind == "output"]
         for pattern, label in rule.absent:
             regex = re.compile(fill(pattern, values, escape=True))
             if any(regex.search(line.text) for line in last_lines):
                 raise NotFound(fill(label, values))
+        missing: dict[int, str] = {}
         for box in rule.boxes:
             lines = last_lines if box.scope == "last" else every
+            if box.per_finding:
+                reasons = {}
+                refute = re.compile(box.refute) if box.refute else None
+                for finding in capture.findings:
+                    local = capture.finding_values.get(id(finding), values)
+                    regex = re.compile(fill(box.pattern, local, escape=not box.raw))
+                    matched = [line for line in lines if regex.search(line.text)]
+                    if refute and matched and all(refute.search(m.text) for m in matched):
+                        shown = " ".join(matched[0].text.split())[:120]
+                        reasons[id(finding)] = f"no longer reported: {shown}"
+                        continue
+                    hits = [_mark(line, regex, box) for line in matched]
+                    if not any(hits):
+                        reasons[id(finding)] = f"not in the output: {fill(box.label, local)}"
+                if box.required and len(reasons) == len(capture.findings):
+                    raise NotFound(next(iter(reasons.values())))
+                missing.update(reasons)
+                continue
             items = values.get(box.each, []) if box.each else [None]
             matched = False
             for item in items:
                 local = {**values, "item": item} if item is not None else values
-                regex = re.compile(fill(box.pattern, local, escape=True))
-                for line in lines:
-                    if line.kind != "output":
-                        continue
-                    if box.whole_line:
-                        if regex.search(line.text):
-                            line.boxes = merge([*line.boxes, (0, len(line.text))])
-                            matched = True
-                        continue
-                    for found in regex.finditer(line.text):
-                        group = 1 if regex.groups else 0
-                        if found.end(group) > found.start(group):
-                            line.boxes = merge([*line.boxes, found.span(group)])
-                            matched = True
+                regex = re.compile(fill(box.pattern, local, escape=not box.raw))
+                hits = [_mark(line, regex, box) for line in lines]
+                matched = matched or any(hits)
             if box.required and not matched:
                 raise NotFound(f"not in the response: {fill(box.label, values)}")
+        signature = [
+            " ".join(line.text[s:e] for s, e in line.boxes) for line in every if line.boxes
+        ]
+        return missing, [" ".join(text.split()) for text in signature]
 
 
 def run(
@@ -369,19 +513,18 @@ def run(
         if progress:
             progress(capture)
         try:
-            path = executor.run(capture)
-            outcomes += [
-                Outcome(f, capture.target, Result.CAPTURED, "", path) for f in capture.findings
-            ]
+            produced = executor.run(capture)
         except CaptureFailed as exc:
             outcomes += [
                 Outcome(f, capture.target, Result.FAILED, str(exc)) for f in capture.findings
             ]
+            continue
         except OSError as exc:  # font missing or image not writable
             reason = f"could not write the image: {exc}"
             outcomes += [
                 Outcome(f, capture.target, Result.FAILED, reason) for f in capture.findings
             ]
+            continue
         except KeyboardInterrupt:
             interrupted = True
             for rest in plan_.captures[index:]:
@@ -389,4 +532,19 @@ def run(
                     Outcome(f, rest.target, Result.SKIPPED, "interrupted") for f in rest.findings
                 ]
             break
+        for finding in capture.findings:
+            if id(finding) in produced.missing:
+                reason = produced.missing[id(finding)]
+                outcomes.append(Outcome(finding, capture.target, Result.FAILED, reason))
+            else:
+                outcomes.append(
+                    Outcome(
+                        finding,
+                        capture.target,
+                        Result.CAPTURED,
+                        produced.note,
+                        produced.files[0],
+                        produced.files[1:],
+                    )
+                )
     return outcomes, interrupted

@@ -14,6 +14,7 @@ from __future__ import annotations
 import importlib
 import pkgutil
 import re
+import shutil
 from collections.abc import Callable
 from dataclasses import dataclass
 from functools import lru_cache
@@ -46,6 +47,13 @@ class Box:
     tried once per item with <<item>> set, and at least one item must match. required:
     a miss fails the capture. scope: "last" searches only the last response (after the
     last HTTP status line of the last command), "all" searches everything.
+
+    per_finding: in a grouped image, the pattern is filled with each finding's own values
+    and every finding must match; a finding that does not is failed on its own. raw: the
+    values are regex already and are inserted unescaped. line_fallback: box the whole line
+    when group 1 did not take part in the match. refute: a pattern that, when every line a
+    finding matched also matches it, means the tool now reports the opposite (for
+    example "not vulnerable (OK)"); that finding fails instead of being boxed.
     """
 
     pattern: str
@@ -54,6 +62,10 @@ class Box:
     required: bool = True
     each: str | None = None
     scope: str = "last"
+    per_finding: bool = False
+    raw: bool = False
+    line_fallback: bool = False
+    refute: str | None = None
 
 
 @dataclass(frozen=True)
@@ -82,6 +94,9 @@ class Rule:
     pipe: str | None = None  # a computed step drawn as a pipeline, such as "favicon"
     fallback: Rule | None = None  # tried when a box is not found
     max_bytes: int | None = None
+    runner: str = "curl"  # "curl" or "testssl"
+    keep: tuple[str, ...] = ()  # output lines always kept when trimming (headings)
+    seconds: float = 0  # rough run time per IP, for testssl estimates
 
     def matches(self, finding: Finding) -> re.Match | None:
         if finding.tool != self.tool or finding.prefix != self.prefix:
@@ -126,6 +141,17 @@ def all_rules() -> tuple[Rule, ...]:
         module = importlib.import_module(f"{package.__name__}.{info.name}")
         found.extend(getattr(module, "RULES", ()))
     return tuple(found)
+
+
+TOOL_NAMES = {"testssl": ("testssl", "testssl.sh")}
+
+
+def find_tool(tool: str) -> str | None:
+    """The installed name of a tool (Kali calls testssl.sh plain testssl)."""
+    for name in TOOL_NAMES.get(tool, (tool,)):
+        if shutil.which(name):
+            return name
+    return None
 
 
 def find_rule(finding: Finding) -> tuple[Rule, re.Match] | None:

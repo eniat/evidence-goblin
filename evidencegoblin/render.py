@@ -30,6 +30,7 @@ class Line:
     boxes: list[Span] = field(default_factory=list)
     blurs: list[Span] = field(default_factory=list)
     kind: str = "output"  # command, output, gap or caption
+    keep: bool = False  # always kept when trimming (a heading such as testssl's columns)
 
 
 @dataclass
@@ -93,7 +94,7 @@ def trim(lines: list[Line], settings: Settings) -> list[Line]:
         return lines
     keep = set(range(min(settings.trim_head, len(lines))))
     for index, line in enumerate(lines):
-        if line.kind == "caption":
+        if line.kind == "caption" or line.keep:
             keep.add(index)
         if line.boxes:
             low = max(0, index - settings.trim_context)

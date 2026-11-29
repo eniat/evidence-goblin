@@ -55,7 +55,8 @@ def test_titles_match_the_expected_rule(prefix, title, kind):
 
 
 def test_no_rule_for_later_phases():
-    assert find_rule(make_finding("TLS-001", "TLS 1.0 offered")) is None
+    finding = make_finding("CLK-001", "Page can be framed (no clickjacking protection)")
+    assert find_rule(finding) is None
 
 
 def test_cookie_findings_share_one_image(tmp_path):
@@ -101,7 +102,7 @@ def test_follow_shows_every_hop_and_boxes_the_last(tmp_path):
             URL: http("200", "strict-transport-security: max-age=86400"),
         }
     )
-    sections = Executor(settings, runner).sections(work.captures[0])
+    sections, _, _ = Executor(settings, runner).curl_sections(work.captures[0])
     assert len(sections) == 2
     boxed = [line.text[s:e] for line in sections[1][1] for s, e in line.boxes]
     assert boxed == ["max-age=86400"]

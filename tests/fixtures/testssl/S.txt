@@ -1,0 +1,48 @@
+
+ Start 2026-11-28 16:24:00        -->> 192.0.2.10:443 (app.example.com) <<--
+
+ A record via:           supplied IP "192.0.2.10"
+ rDNS (192.0.2.10):       --
+ Service detected:       HTTP
+
+ Testing server defaults (Server Hello) 
+
+ TLS extensions (standard)    "EC point formats/#11" "heartbeat/#15"
+                              "session ticket/#35" "renegotiation info/#65281"
+ Session Ticket RFC 5077 hint 300 seconds, session tickets keys seems to be rotated < daily
+ SSL Session ID support       yes
+ Session Resumption           Tickets: yes, ID: yes
+ TLS clock skew               Random values, no fingerprinting possible 
+ Client Authentication        none
+ Signature Algorithm          SHA256 with RSA
+ Server key size              RSA 2048 bits (exponent is 65537)
+ Server key usage             --
+ Server extended key usage    --
+ Serial                       7C5F97878A791E7A7FCAC22172B6E0A908944232 (OK: length 20)
+ Fingerprints                 SHA1 C91B9C86C33A0CE17A87E61550B701574003D36E
+                              SHA256 8CF1B49A8B52423FE0ACC7398DD652B97CF61ED94A984533C697A96BE6150AD3
+ Common Name (CN)             *.example.com 
+ subjectAltName (SAN)         *.example.com app.example.com 
+ Trust (hostname)             Ok via SAN (same w/o SNI)
+                              wildcard certificate could be problematic, see other hosts at
+                              https://search.censys.io/search?resource=hosts&virtual_hosts=INCLUDE&q=8CF1B49A8B52423FE0ACC7398DD652B97CF61ED94A984533C697A96BE6150AD3
+ Chain of trust               NOT ok (self signed)
+ EV cert (experimental)       no 
+ Certificate Validity (UTC)   expires < 30 days (29) (2026-11-28 16:23 --> 2026-12-28 16:23)
+ ETS/"eTLS", visibility info  not present
+ Certificate Revocation List  --
+ OCSP URI                     --
+                              NOT ok -- neither CRL nor OCSP URI provided
+ OCSP stapling                not offered
+ OCSP must staple extension   --
+ DNS CAA RR (experimental)    not offered
+ Certificate Transparency     --
+ Certificates provided        1
+ Issuer                       *.example.com
+ Intermediate Bad OCSP (exp.) Ok
+
+
+
+ Done 2026-11-28 16:24:07 [   8s] -->> 192.0.2.10:443 (app.example.com) <<--
+
+

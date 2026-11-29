@@ -1,0 +1,49 @@
+
+ Start 2026-11-28 16:24:41        -->> 192.0.2.10:443 (app.example.com) <<--
+
+ A record via:           supplied IP "192.0.2.10"
+ rDNS (192.0.2.10):       --
+ Service detected:       HTTP
+
+ Testing for BEAST vulnerability 
+
+ BEAST (CVE-2011-3389)                     SSL3: ECDHE-RSA-AES256-SHA
+                                                 DHE-RSA-AES256-SHA
+                                                 DHE-RSA-CAMELLIA256-SHA
+                                                 AES256-SHA CAMELLIA256-SHA
+                                                 ECDHE-RSA-AES128-SHA
+                                                 DHE-RSA-AES128-SHA
+                                                 DHE-RSA-SEED-SHA
+                                                 DHE-RSA-CAMELLIA128-SHA
+                                                 AES128-SHA SEED-SHA
+                                                 CAMELLIA128-SHA IDEA-CBC-SHA
+                                                 ECDHE-RSA-DES-CBC3-SHA
+                                                 EDH-RSA-DES-CBC3-SHA
+                                                 DES-CBC3-SHA
+                                                 EDH-RSA-DES-CBC-SHA
+                                                 EXP1024-DES-CBC-SHA
+                                                 DES-CBC-SHA EXP-DES-CBC-SHA
+                                                 EXP-RC2-CBC-MD5 
+                                           TLS1: ECDHE-RSA-AES256-SHA
+                                                 DHE-RSA-AES256-SHA
+                                                 DHE-RSA-CAMELLIA256-SHA
+                                                 AES256-SHA CAMELLIA256-SHA
+                                                 ECDHE-RSA-AES128-SHA
+                                                 DHE-RSA-AES128-SHA
+                                                 DHE-RSA-SEED-SHA
+                                                 DHE-RSA-CAMELLIA128-SHA
+                                                 AES128-SHA SEED-SHA
+                                                 CAMELLIA128-SHA IDEA-CBC-SHA
+                                                 ECDHE-RSA-DES-CBC3-SHA
+                                                 EDH-RSA-DES-CBC3-SHA
+                                                 DES-CBC3-SHA
+                                                 EDH-RSA-DES-CBC-SHA
+                                                 EXP1024-DES-CBC-SHA
+                                                 DES-CBC-SHA EXP-DES-CBC-SHA
+                                                 EXP-RC2-CBC-MD5 
+                                           VULNERABLE -- but also supports higher protocols  TLSv1.1 TLSv1.2 (likely mitigated)
+
+
+ Done 2026-11-28 16:24:45 [   6s] -->> 192.0.2.10:443 (app.example.com) <<--
+
+

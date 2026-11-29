@@ -117,3 +117,4 @@ class Outcome:
     result: Result
     reason: str = ""
     file: Path | None = None
+    extra_files: list[Path] = field(default_factory=list)  # one image per IP when they differ

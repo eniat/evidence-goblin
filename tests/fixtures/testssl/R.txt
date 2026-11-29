@@ -1,0 +1,16 @@
+
+ Start 2026-11-28 16:24:22        -->> 192.0.2.10:443 (app.example.com) <<--
+
+ A record via:           supplied IP "192.0.2.10"
+ rDNS (192.0.2.10):       --
+ Service detected:       HTTP
+
+ Testing for Renegotiation vulnerabilities 
+
+ Secure Renegotiation (RFC 5746)           supported (OK)
+ Secure Client-Initiated Renegotiation     VULNERABLE (NOT ok), DoS threat (10 attempts)
+
+
+ Done 2026-11-28 16:24:35 [  14s] -->> 192.0.2.10:443 (app.example.com) <<--
+
+
