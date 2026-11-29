@@ -11,6 +11,7 @@ from urllib.parse import urljoin, urlsplit
 
 import mmh3
 
+from evidencegoblin.browser import Browser, BrowserFailed
 from evidencegoblin.capture import (
     CERT_ERRORS,
     CommandResult,
@@ -23,9 +24,8 @@ from evidencegoblin.capture import (
 )
 from evidencegoblin.config import Settings
 from evidencegoblin.models import EVIDENCED, Finding, Outcome, ParseResult, Result, Status, Target
-from evidencegoblin.render import Line, blur_spans, merge, render
+from evidencegoblin.render import GAP, Line, blur_spans, merge, render
 from evidencegoblin.rules import (
-    BROWSER,
     MANUAL,
     SKIP,
     Box,
@@ -83,8 +83,12 @@ class Capture:
 
     @property
     def requests(self) -> int:
+        if self.rule.runner == "browser":
+            return 1
         if self.rule.runner != "curl":
             return 0
+        if self.rule.urls:
+            return len(self.values.get(self.rule.urls, []))
         return 2 if self.rule.follow else 1
 
     @property
@@ -221,14 +225,18 @@ def _plan_one(
         return Outcome(finding, target, Result.MANUAL, rule.reason)
     if rule.kind == SKIP:
         return Outcome(finding, target, Result.SKIPPED, rule.reason)
-    if rule.kind == BROWSER:
-        return Outcome(finding, target, Result.SKIPPED, "browser captures are not built yet")
     values = base_values(finding, target, match)
     try:
         if rule.values:
             values.update(rule.values(finding, target))
     except Unsupported as exc:
         return Outcome(finding, target, exc.result, exc.reason)
+    if rule.urls:
+        urls = [u for u in values.get(rule.urls, []) if in_scope(u, target)]
+        if not urls:
+            return Outcome(finding, target, Result.MANUAL, "off-host: no listed URL is in scope")
+        values[rule.urls] = urls
+        values["url"] = urls[0]
     url = fill(rule.url, values)
     if not in_scope(url, target):
         host = urlsplit(url).hostname or url
@@ -280,6 +288,40 @@ def _split(text: str) -> list[str]:
     return lines
 
 
+XXD_BYTES = 64
+
+
+def xxd(data: bytes) -> list[str]:
+    """The same lines `xxd` prints: offset, 16 bytes in pairs, then printable ASCII."""
+    lines = []
+    for offset in range(0, len(data), 16):
+        chunk = data[offset : offset + 16]
+        pairs = [chunk[i : i + 2].hex() for i in range(0, len(chunk), 2)]
+        text = "".join(chr(b) if 32 <= b < 127 else "." for b in chunk)
+        lines.append(f"{offset:08x}: {' '.join(pairs):<39}  {text}")
+    return lines
+
+
+def cut_body(output: list[Line], keep: int) -> list[Line]:
+    """Headers, the first `keep` body lines, then only boxed body lines (gaps shown)."""
+    blank = next((i for i, line in enumerate(output) if not line.text.strip()), None)
+    if blank is None:
+        return output
+    head, body = output[: blank + 1], output[blank + 1 :]
+    if len(body) <= keep:
+        return output
+    out = head + body[:keep]
+    for line in body[keep:]:
+        if line.boxes or line.kind == "caption":
+            if out[-1].text != GAP:
+                out.append(Line(GAP, kind="gap"))
+            out.append(line)
+    if out[-1].text != GAP and len(out) < len(output):
+        out.append(Line(GAP, kind="gap"))
+    out.append(Line(f"# body shown to {keep} lines, plus boxed lines", kind="caption"))
+    return out
+
+
 def _mark(line: Line, regex: re.Pattern, box: Box) -> bool:
     """Box what regex matches in line. True if anything was boxed."""
     if box.whole_line:
@@ -304,10 +346,13 @@ def _mark(line: Line, regex: re.Pattern, box: Box) -> bool:
 class Executor:
     settings: Settings
     runner: Runner
+    browser: Browser | None = None
 
     def run(self, capture: Capture) -> Produced:
         if capture.rule.runner == "testssl":
             return self.run_testssl(capture)
+        if capture.rule.runner == "browser":
+            return self.run_browser(capture)
         try:
             sections, missing, _ = self.curl_sections(capture)
         except NotFound:
@@ -335,6 +380,8 @@ class Executor:
     def responses(self, capture: Capture) -> list[CommandResult]:
         rule, values = capture.rule, capture.values
         options = [fill(part, values) for part in rule.command]
+        if rule.urls:
+            return [self._request(capture, options, u) for u in values[rule.urls]]
         url = fill(rule.url, values)
         results = [self._request(capture, options, url)]
         if not rule.follow:
@@ -386,6 +433,9 @@ class Executor:
             elif rule.pipe == "favicon":
                 lines = [str(mmh3.hash(base64.encodebytes(result.stdout)))]
                 command += " | " + FAVICON_PIPE
+            elif rule.pipe == "xxd":
+                lines = xxd(result.stdout[:XXD_BYTES])
+                command += f" | xxd -l {XXD_BYTES}"
             else:
                 lines = _split(result.text)
             output = self._output(capture, lines)
@@ -394,7 +444,38 @@ class Executor:
             blurs = blur_spans(command, self._blur(capture))
             sections.append((Line(command, merge(boxes), blurs, kind="command"), output))
         missing, signature = self.check(capture, sections)
+        if rule.body_lines is not None:
+            head, output = sections[-1]
+            sections[-1] = (head, cut_body(output, rule.body_lines))
         return sections, missing, signature
+
+    # browser
+
+    def run_browser(self, capture: Capture) -> Produced:
+        if self.browser is None:
+            self.browser = Browser(self.settings)
+        url = fill(capture.rule.url, capture.values)
+        self.runner.pacer.wait()
+        try:
+            if capture.rule.browser == "clickjack":
+                path = self.browser.clickjack(capture.target, url, capture.path)
+                return Produced([path], f"PoC page saved as {path.stem}_poc.html")
+            messages = self.browser.console(capture.target, url)
+        except BrowserFailed as exc:
+            raise CaptureFailed(str(exc)) from exc
+        finally:
+            self.runner.pacer.done()
+        header = f"Chromium {self.browser.version} console, {url}"
+        start = header.rindex(url)
+        lines = [f"[{kind}] {text}" for kind, text in messages if "Mixed Content" in text]
+        if not lines:
+            raise NotFound("no mixed content messages in the console")
+        sections = [
+            (Line(header, [(start, start + len(url))], kind="header"), self._output(capture, lines))
+        ]
+        missing, _ = self.check(capture, sections)
+        title = f"{capture.id_label}  {capture.title}"
+        return Produced([render(title, sections, capture.path, self.settings)], "", missing)
 
     # testssl
 
@@ -461,7 +542,7 @@ class Executor:
         every = [line for _, output in sections for line in output if line.kind == "output"]
         for pattern, label in rule.absent:
             regex = re.compile(fill(pattern, values, escape=True))
-            if any(regex.search(line.text) for line in last_lines):
+            if any(regex.search(line.text) for line in (every if rule.absent_all else last_lines)):
                 raise NotFound(fill(label, values))
         missing: dict[int, str] = {}
         for box in rule.boxes:
@@ -493,6 +574,9 @@ class Executor:
                 matched = matched or any(hits)
             if box.required and not matched:
                 raise NotFound(f"not in the response: {fill(box.label, values)}")
+        if rule.blur_boxes:
+            for line in every:
+                line.blurs = merge(line.blurs + line.boxes)
         signature = [
             " ".join(line.text[s:e] for s, e in line.boxes) for line in every if line.boxes
         ]
@@ -507,6 +591,16 @@ def run(
 ) -> tuple[list[Outcome], bool]:
     """Run every capture in order. Ctrl+C stops cleanly; finished images are kept."""
     executor = Executor(settings, runner or Runner(settings))
+    try:
+        return _run_all(plan_, executor, progress)
+    finally:
+        if executor.browser is not None:
+            executor.browser.close()
+
+
+def _run_all(
+    plan_: Plan, executor: Executor, progress: Callable[[Capture], None] | None
+) -> tuple[list[Outcome], bool]:
     outcomes = list(plan_.outcomes)
     interrupted = False
     for index, capture in enumerate(plan_.captures):

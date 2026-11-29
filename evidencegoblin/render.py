@@ -179,6 +179,8 @@ def layout(sections: list[tuple[Line, list[Line]]], settings: Settings) -> list[
     rows: list[Row] = []
     was_cut = False
     for command, output in sections:
+        if rows and rows[-1].text.strip():
+            rows.append(Row("", [], [], "gap"))  # a blank line between commands
         rows.extend(wrap(command, settings.wrap))
         for line in trim(output, settings):
             line, cut = cut_long(line, settings)

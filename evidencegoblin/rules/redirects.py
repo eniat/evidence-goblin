@@ -11,6 +11,7 @@ from urllib.parse import urlsplit
 from evidencegoblin.models import Finding, Result, Target
 from evidencegoblin.rules import (
     BODY,
+    BROWSER,
     HEADERS,
     MANUAL,
     SKIP,
@@ -109,6 +110,18 @@ RULES = [
         "curl the page body | grep -n -F 'http://'; box each listed http:// resource",
         command=BODY,
         grep="http://",
+        http=False,
+        values=_resources,
+        boxes=(Box("<<item>>", "listed http:// resource", whole_line=False, each="items"),),
+    ),
+    Rule(
+        "RED",
+        "Active mixed content seen by the browser|Passive mixed content seen by the browser",
+        "Chromium loads the page; its Mixed Content console messages, each listed URL boxed",
+        kind=BROWSER,
+        runner="browser",
+        browser="console",
+        tools=("playwright",),
         http=False,
         values=_resources,
         boxes=(Box("<<item>>", "listed http:// resource", whole_line=False, each="items"),),

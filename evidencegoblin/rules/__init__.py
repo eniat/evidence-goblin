@@ -94,7 +94,12 @@ class Rule:
     pipe: str | None = None  # a computed step drawn as a pipeline, such as "favicon"
     fallback: Rule | None = None  # tried when a box is not found
     max_bytes: int | None = None
-    runner: str = "curl"  # "curl" or "testssl"
+    runner: str = "curl"  # "curl", "testssl" or "browser"
+    browser: str | None = None  # browser PoC: "clickjack" or "console"
+    urls: str | None = None  # name of a list value: request each URL, one section each
+    absent_all: bool = False  # check absent patterns in every section, not only the last
+    body_lines: int | None = None  # show only this many body lines (plus boxed ones)
+    blur_boxes: bool = False  # blur whatever is boxed (secrets)
     keep: tuple[str, ...] = ()  # output lines always kept when trimming (headings)
     seconds: float = 0  # rough run time per IP, for testssl estimates
 
@@ -148,6 +153,10 @@ TOOL_NAMES = {"testssl": ("testssl", "testssl.sh")}
 
 def find_tool(tool: str) -> str | None:
     """The installed name of a tool (Kali calls testssl.sh plain testssl)."""
+    if tool == "playwright":
+        import importlib.util
+
+        return "playwright" if importlib.util.find_spec("playwright") else None
     for name in TOOL_NAMES.get(tool, (tool,)):
         if shutil.which(name):
             return name

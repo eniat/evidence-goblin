@@ -13,12 +13,14 @@ from rich.table import Table
 from rich.text import Text
 
 from evidencegoblin import TAGLINE, __version__
+from evidencegoblin.browser import chromium_path
 from evidencegoblin.capture import run_command
 from evidencegoblin.config import Settings
 from evidencegoblin.engine import Capture, Plan, plan, run
 from evidencegoblin.models import Outcome, ParseResult, Result
 from evidencegoblin.parser import parse_file
 from evidencegoblin.render import font_path
+from evidencegoblin.rules import MANUAL, SKIP, Rule, all_rules
 
 app = typer.Typer(
     add_completion=False,
@@ -155,6 +157,9 @@ def preflight(work: Plan, settings: Settings, existing: list[Capture]) -> None:
     tools = []
     if requests:
         tools.append(f"curl, up to {requests} requests")
+    loads = sum(1 for c in work.captures if c.rule.runner == "browser")
+    if loads:
+        tools.append(f"Chromium, {loads} page loads (target hosts only)")
     if work.tls:
         runs = sum(len(c.ips) for c in work.tls)
         tools.append(f"testssl, {runs} runs (one per IP, only the flags needed)")
@@ -282,13 +287,17 @@ def _chromium() -> tuple[bool, str]:
         return False, "Playwright not installed (pip install playwright)"
     try:
         with sync_playwright() as p:
-            browser = p.chromium.launch()
+            browser = p.chromium.launch(executable_path=chromium_path())
             version = browser.version
             browser.close()
-        return True, f"Chromium {version}"
+        where = f" ({chromium_path()})" if chromium_path() else ""
+        return True, f"Chromium {version}{where}"
     except Exception as exc:  # any launch failure is a doctor result, not a crash
         first = str(exc).strip().splitlines()[0] if str(exc).strip() else type(exc).__name__
-        return False, f"{first[:120]} (python -m playwright install chromium)"
+        return False, (
+            f"{first[:120]} (python -m playwright install chromium, or set "
+            "EVIDENCEGOBLIN_CHROMIUM to a Chromium binary)"
+        )
 
 
 @app.command()
@@ -326,6 +335,41 @@ def doctor() -> None:
             row(f"Font ({style})", True, font_path(style))
         except FileNotFoundError:
             row(f"Font ({style})", False, "sudo apt install fonts-dejavu-core", "every image")
+    console.print(table)
+
+
+# rules
+
+
+def _command_text(rule: Rule) -> str:
+    if rule.kind in (MANUAL, SKIP):
+        return "-"
+    if rule.runner == "testssl":
+        return "testssl --color 0 --warnings batch --quiet <flag> --ip <ip> <url>"
+    if rule.runner == "browser":
+        return "Chromium (Playwright)"
+    url = rule.url.replace("<<", "<").replace(">>", ">")
+    text = " ".join([*rule.command, url]).replace("<<", "<").replace(">>", ">")
+    if rule.grep:
+        flags = "-n -i -F" if rule.grep_ignore_case else "-n -F"
+        text += f" | grep {flags} " + rule.grep.replace("<<", "<").replace(">>", ">")
+    if rule.pipe == "xxd":
+        text += " | xxd -l 64"
+    if rule.pipe == "favicon":
+        text += " | python3 (mmh3 hash)"
+    return text
+
+
+@app.command("rules")
+def rules_command() -> None:
+    """Every capture rule: ID prefix, title pattern, command and what gets boxed."""
+    banner()
+    table = Table(header_style="bold green3", border_style="grey42", show_lines=True)
+    for column in ("Tool", "Prefix", "Title pattern", "Command", "Boxed"):
+        table.add_column(column, overflow="fold")
+    for rule in all_rules():
+        tool = "ProbeGoblin" if rule.tool == "probegoblin" else "PortGoblin"
+        table.add_row(tool, rule.prefix, rule.title, _command_text(rule), rule.describe)
     console.print(table)
 
 

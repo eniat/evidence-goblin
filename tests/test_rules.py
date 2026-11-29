@@ -54,9 +54,8 @@ def test_titles_match_the_expected_rule(prefix, title, kind):
     assert found[0].kind == kind
 
 
-def test_no_rule_for_later_phases():
-    finding = make_finding("CLK-001", "Page can be framed (no clickjacking protection)")
-    assert find_rule(finding) is None
+def test_unknown_title_has_no_rule():
+    assert find_rule(make_finding("HDR-001", "Something ProbeGoblin never prints")) is None
 
 
 def test_cookie_findings_share_one_image(tmp_path):
