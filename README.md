@@ -69,7 +69,8 @@ sudo evidencegoblin capture portgoblin_results.txt --max-hosts 3
 evidencegoblin capture results.txt --cookie "session=<value>" --header "X-Pentest: <value>"
 ```
 
-- Input is the text file from ProbeGoblin's or PortGoblin's `--save`. The tool is detected from the file, one file can hold several targets, and several files can be given at once.
+- Input is the text file from ProbeGoblin's or PortGoblin's `--save`, or ProbeGoblin's `--json`. The tool and format are detected from the content, one file can hold several targets, and several files can be given at once.
+- Multi-target and multi-host saves are read from their `Findings across N targets` or `Findings across N hosts` section only. Each finding is expanded to one entry per target or host:port, with that one's own level, Observed and Reproduce. IDs there are numbered across the run. Single-target and single-host saves, and saves from older versions, read as before.
 - A block that can't be parsed is reported with its file and line number; the rest carries on.
 - The pre-flight panel shows the targets, how many images, which tools and a rough time estimate, then asks `Proceed? [y/N]`.
 - Ctrl+C stops cleanly. Images already made are kept and the rest are listed as `interrupted`.
@@ -83,7 +84,7 @@ evidencegoblin capture results.txt --cookie "session=<value>" --header "X-Pentes
 - `--yes`: no prompts. Existing images are kept and listed as `skipped: image exists`.
 - `--overwrite`: replace existing images. Without it or `--yes`, you are asked once at pre-flight to overwrite, skip or abort.
 - `--cookie`, `--header`: sent to the target only, and blurred in the images. Needed when ProbeGoblin ran with them; those findings fail until you give them.
-- `--max-hosts N`: PortGoblin only, images for the first N hosts of each finding, counted by prefix and title (IDs are numbered per report).
+- `--max-hosts N`: PortGoblin only, images for the first N hosts of each finding, counted by prefix and title (IDs are numbered per report). Hosts marked `same result` in a multi-host save still get one image each, so this is the way to cap them.
 - `--wrap N`: characters before a line wraps (default 140).
 - `--version`.
 
@@ -102,7 +103,8 @@ evidencegoblin capture results.txt --cookie "session=<value>" --header "X-Pentes
 - Files are read with a byte range and a 16 KB cap, never downloaded in full. A heap dump is checked with `HEAD`.
 - testssl: one run per flag group per IP, with `--color 0 --warnings batch --quiet` and only the flag the findings need. 10 minutes each.
 - Chromium: only the target's own hosts. Third-party scripts, styles and fonts are blocked, so pages can look unstyled. The clickjacking PoC page is served by Playwright itself, not a local server. Chromium's Local Network Access checks are turned off so internal targets can be framed.
-- nmap: PortGoblin's own command, NSE scripts and script arguments, one host and port at a time, 5 minutes each. UDP scans need root.
+- nmap: PortGoblin's own command, NSE scripts and script arguments, one host and port at a time, 5 minutes each. UDP scans need root. TLS scripts send the SNI name PortGoblin sent (`--script-args tls.servername=<name>`, taken from its Reproduce only if it is a plain DNS name). When the save shows a `Max rate`, every nmap rerun adds `--max-rate N`; PortGoblin's timing template and min-rate are not copied.
+- dig: one DNS query for a third-party script host that no longer resolves. Nothing is sent to that host.
 - netexec or smbclient: PortGoblin's exact share listing call. netexec is used only if its `smb --help` offers `--file-write-check` (the build that lists shares without writing to them).
 - The same probe values the Goblins used: ProbeGoblin's four CORS probe origins (rebuilt from the target host, never copied from the file), `probegoblin.invalid` for Host header tests, and the minimal GraphQL query for the query type name.
 
@@ -131,18 +133,18 @@ The summary table lists each finding's ID, Level (as the Goblin rated it), Title
 ## ProbeGoblin modules
 
 - HeaderGoblin: the header line, the weak token (`'unsafe-inline'`, `max-age=3600`), or the URL alone when a header is missing (checked to be absent now). A `<meta>` policy is shown from the page source.
-- CookieGoblin: the `Set-Cookie` line with the value blurred. Cookies set by JavaScript and cookies after login are manual.
+- CookieGoblin: the `Set-Cookie` line with the value blurred. Cookies set by JavaScript and cookies after login are manual. `Remember me option on login form` greps the page source for the checkbox name (or its label) and fails if the form is only built by script.
 - ClickjackGoblin: the Chromium PoC, failed if framing is now blocked.
 - CacheGoblin: the caching headers, per page. With no sensitive page, ProbeGoblin checks the landing page, and those findings use the same rules.
 - CompressionGoblin: the `Accept-Encoding: gzip, br` argument and `content-encoding`.
 - CORSGoblin: the probe Origin and the `access-control-allow-*` lines.
 - RedirectGoblin: status and Location lines per hop, `http://` resources in the source, and Chromium's Mixed Content console messages. Redirect parameters are manual.
 - HostGoblin: the made-up header and every place it comes back.
-- DisclosureGoblin: status, headers and the first 15 body lines with the proving content boxed, both security.txt locations, and error page markers.
+- DisclosureGoblin: status, headers and the first 15 body lines with the proving content boxed, both security.txt locations, and error page markers. `Admin interface reachable` follows redirects in scope and boxes the final status with `WWW-Authenticate`, or the password field or page title; it fails unless the answer is 401, or 200 with a login form or title.
 - RobotsGoblin: the listed entries in robots.txt or the sitemap (listed URLs are never requested).
 - APIGoblin: the specification's title and version, the UI page, the introspection answer, verbose error keys.
 - LeakGoblin: the secret located by its first 4 characters and length, boxed and blurred; buckets, internal hosts and emails. Endpoint lists are manual.
-- JSGoblin: the version string in the library file, and script tags without `integrity`. Versions found only at runtime are manual.
+- JSGoblin: the version string in the library file, and script tags without `integrity`. Versions found only at runtime are manual. `Script loaded from an unregistered domain` and `Script host does not resolve` run `dig <script host>` with `status: NXDOMAIN` boxed, and fail if the name resolves now (needs `dig`, from `dnsutils` on Kali).
 - MethodsGoblin: the `Allow` lines from `OPTIONS`.
 - IPGoblin: the status line and page title on the bare IP.
 - TLSGoblin: testssl `-p`, `-E`, `-S`, `-A`, `-L` and the other single checks, with the result line boxed. Titles read `<Group>: <plain name>` (for example `Vulnerabilities: Heartbleed`) and map back to testssl's ids. `Weaker ciphers offered` is one `-s -E` run with each listed category line and cipher boxed; CBC ciphers have only `CBC` boxed in their IANA name. `Wildcard certificate in use` boxes the wildcard names in the Common Name and SAN lines from `-S`.
@@ -158,6 +160,9 @@ The summary table lists each finding's ID, Level (as the Goblin rated it), Title
 - Elasticsearch and Docker through curl, over http or https as PortGoblin used.
 - Version and end-of-life findings: the service version line from `nmap -sV`.
 - Interactive tools in PortGoblin's Reproduce (`ftp`, `ssh -vv`, `xdpyinfo`, `redis-cli`) are replaced by the nmap form.
+- Internet exposure (`EXPOSE`, for example `Database service exposed to the internet`): `nmap -Pn -sV -p <port>` (UDP with `-sU`, as root) with the open port line boxed.
+- Provider addresses (`SCOPE`, `Address may belong to a CDN or hosting provider`): a reverse DNS name is shown with `nmap -sL` (a list scan, nothing sent to the host) and the name boxed; a product or Server header with `nmap -sV`, plus `http-server-header` for a header, with the provider's word boxed.
+- Shared infrastructure groups in a multi-host save are not evidenced; each host's findings are.
 
 ## Configuration
 
@@ -183,8 +188,16 @@ python tests/fixtures/make_probegoblin_sample.py
 python tests/fixtures/make_portgoblin_sample.py
 ```
 
+```bash
+python tests/fixtures/make_portgoblin_multihost_sample.py
+```
+
+```bash
+python tests/fixtures/make_probegoblin_estate_sample.py
+```
+
 - New rules: add a `Rule` to the `RULES` list of a file in `evidencegoblin/rules/`. No engine edits needed.
-- The parser fixtures are anonymised to `example.com` and `192.0.2.x`. The two scripts rebuild them in the layout the Goblins' renderers print.
+- The parser fixtures are anonymised to `example.com`, `192.0.2.x` and `198.51.100.x`. The scripts rebuild them in the layout the Goblins' renderers print; the estate script also writes the matching `--json`. `portgoblin_multihost_sample.txt` is a real PortGoblin 0.2.0 save of four lab hosts and is kept as saved.
 - `tests/test_catalogue.py` checks every ProbeGoblin finding title has a rule; `tests/test_portgoblin.py` does the same for PortGoblin.
 - Browser tests are skipped when Chromium is not available.
 

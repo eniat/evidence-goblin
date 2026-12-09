@@ -1,9 +1,20 @@
-"""JSGoblin: library versions in same-host files, and scripts without SRI."""
+"""JSGoblin: library versions in same-host files, scripts without SRI, and third-party
+script hosts that no longer resolve (a DNS query with dig; nothing is sent to that host)."""
 
 from __future__ import annotations
 
+import re
+
 from evidencegoblin.models import Finding, Result, Target
-from evidencegoblin.rules import BODY, MANUAL, Box, Rule, Unsupported, observed_lines
+from evidencegoblin.rules import (
+    BODY,
+    MANUAL,
+    Box,
+    Rule,
+    Unsupported,
+    is_dns_name,
+    observed_lines,
+)
 
 VERSION_TITLE = (
     r"(?P<lib>.+) (?P<version>\S+) (?:has known vulnerabilities|is outdated|is end of life)"
@@ -23,6 +34,25 @@ def _scripts(finding: Finding, _target: Target) -> dict:
     if not items:
         raise Unsupported(Result.FAILED, "no script URLs listed in Observed")
     return {"items": items}
+
+
+def _script_host(finding: Finding, _target: Target) -> dict:
+    """The script host from Observed's second line, '<host>: NXDOMAIN[; ...]'."""
+    for line in observed_lines(finding):
+        found = re.match(r"^([A-Za-z0-9_.-]+): ", line)
+        if found and "://" not in line.split(": ", 1)[0] and is_dns_name(found.group(1)):
+            return {"name": found.group(1)}
+    raise Unsupported(Result.FAILED, "no script host named in Observed")
+
+
+def _nxdomain(lines, values) -> str | None:
+    """dig must still answer NXDOMAIN; a name that resolves now is no longer the finding."""
+    statuses = [m.group(1) for line in lines if (m := re.search(r"status: (\w+)", line.text))]
+    if "NXDOMAIN" in statuses:
+        return None
+    if statuses:
+        return f"{values['name']} resolves now (status {statuses[-1]})"
+    return "dig printed no status line"
 
 
 RULES = [
@@ -67,5 +97,20 @@ RULES = [
                 each="items",
             ),
         ),
+    ),
+    Rule(
+        "JS",
+        "Script loaded from an unregistered domain|Script host does not resolve",
+        "dig <script host> (DNS only, nothing sent to the host); box status: NXDOMAIN",
+        runner="exec",
+        command=("dig", "<<name>>"),
+        tools=("dig",),
+        http=False,
+        values=_script_host,
+        boxes=(
+            Box(r"status: (NXDOMAIN)", "status: NXDOMAIN", whole_line=False, required=False),
+            Box(r"\sCNAME\s", "CNAME", required=False),
+        ),
+        verify=_nxdomain,
     ),
 ]

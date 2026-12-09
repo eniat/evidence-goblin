@@ -1,0 +1,145 @@
+                    ProbeGoblin 0.3.0 | Poking around where it matters
+
+
+Overview ───────────────────────────────────────────────────────────────────────────────────────────
+                                                                                                    
+  ┏━━━━━━━━━┳━━━━━━━━━━━━━━━━━━━━━━━━━━┳━━━━━━━━━━━━━━━━━┳━━━━━━━━━━━━━━━━━━━━━━━━┳━━━━━━━━━━━━━━━━━
+  ┃ ID      ┃ Finding                  ┃ app.example.com ┃ app.example.com:8443/… ┃ shop.example.com
+  ┡━━━━━━━━━╇━━━━━━━━━━━━━━━━━━━━━━━━━━╇━━━━━━━━━━━━━━━━━╇━━━━━━━━━━━━━━━━━━━━━━━━╇━━━━━━━━━━━━━━━━━
+  │ JS-001  │ Script loaded from an    │        ·        │           ·            │       HIGH      
+  │         │ unregistered domain      │                 │                        │                 
+  │ HDR-001 │ Content-Security-Policy  │      MEDI       │          MEDI          │       MEDI      
+  │         │ not enforced             │                 │                        │                 
+  │ CCH-001 │ Caching differs between  │      MEDI       │           ·            │       LOW       
+  │         │ authenticated and        │                 │                        │                 
+  │         │ anonymous responses      │                 │                        │                 
+  │ DSC-001 │ Admin interface          │        ·        │          MEDI          │        ·        
+  │         │ reachable                │                 │                        │                 
+  │ COO-001 │ Remember me option on    │       LOW       │          LOW           │        ·        
+  │         │ login form               │                 │                        │                 
+  │ JS-002  │ Script host does not     │      INFO       │           ·            │        ·        
+  │         │ resolve                  │                 │                        │                 
+  └─────────┴──────────────────────────┴─────────────────┴────────────────────────┴─────────────────
+  Skipped  gone.example.com: DNS lookup failed
+
+Findings across 3 targets ──────────────────────────────────────────────────────────────────────────
+
+   HIGH   JS-001  Script loaded from an unregistered domain   1 of 3 targets                        
+    shop.example.com                                                                                
+      URL         https://shop.example.com/                                                         
+      Observed    https://cdn.old-widgets.example/w.js                                              
+                  cdn.old-widgets.example: NXDOMAIN; old-widgets.example is not registered          
+      Why         Reason it matters.                                                                
+      Reproduce   dig +short cdn.old-widgets.example                                                
+                  dig cdn.old-widgets.example | grep status                                         
+                  whois old-widgets.example                                                         
+      Manual      1. Confirm with whois or a registrar search that old-widgets.example can be       
+                  registered. Do not register it without the client's agreement.                    
+
+   MEDIUM   HDR-001  Content-Security-Policy not enforced   3 of 3 targets, same result             
+    Observed    Content-Security-Policy is not sent                                                 
+    Expected    A policy that restricts script sources                                              
+    app.example.com                                                                                 
+      URL         https://app.example.com/                                                          
+      Reproduce   curl -s -I 'https://app.example.com/'                                             
+    app.example.com:8443/admin                                                                      
+      URL         https://app.example.com:8443/admin/                                               
+      Reproduce   curl -s -I 'https://app.example.com:8443/admin/'                                  
+    shop.example.com                                                                                
+      URL         https://shop.example.com/                                                         
+      Reproduce   curl -s -I 'https://shop.example.com/'                                            
+    Why         Without an enforced policy, injected script runs with the page's full access.       
+    Fix         Send a Content-Security-Policy header that restricts script sources.                
+
+   MEDIUM   CCH-001  Caching differs between authenticated and anonymous responses   2 of 3 targets 
+    app.example.com                                                                                 
+      URL         https://app.example.com/account                                                   
+      Observed    Cache-Control: public, max-age=600 with the session                               
+      Reproduce   curl -s -I 'https://app.example.com/account'                                      
+    shop.example.com   LOW                                                                          
+      URL         https://shop.example.com/basket                                                   
+      Observed    Cache-Control: private, max-age=60 with the session                               
+      Reproduce   curl -s -I 'https://shop.example.com/basket'                                      
+    Why         A shared cache may serve one user's authenticated response to another, or keep it on
+                a shared computer after logout.                                                     
+
+   MEDIUM   DSC-001  Admin interface reachable   1 of 3 targets                                     
+    app.example.com:8443/admin                                                                      
+      URL         https://app.example.com:8443/manager/html                                         
+      Observed    Tomcat Manager at https://app.example.com:8443/manager/html                       
+                  Status 401: asks for credentials (Basic realm="Tomcat Manager Application")       
+      Expected    Not reachable from the tester's network                                           
+      Why         Reason it matters.                                                                
+      Reproduce   curl -s -L -o /dev/null -D - 'https://app.example.com:8443/manager/html'          
+      Manual      1. Confirm with the client whether this interface should be reachable from here.  
+                  2. Test default or weak credentials only if the engagement allows it.             
+      Ref         https://tomcat.apache.org/tomcat-9.0-doc/manager-howto.html                       
+
+   LOW   COO-001  Remember me option on login form   2 of 3 targets, same result                    
+    Observed    Checkbox remember_me labelled 'Keep me signed in' on a form with a password field   
+    app.example.com                                                                                 
+      URL         https://app.example.com/login                                                     
+      Reproduce   curl -s 'https://app.example.com/login' | grep -ioE '.{0,80}(remember|keep me|stay
+                  (signed|logged)).{0,80}'                                                          
+    app.example.com:8443/admin                                                                      
+      URL         https://app.example.com:8443/admin/account/sign-in?return=%2Fadmin%2Fsettings%2Fus
+                  ers%2Fpermissions%2Fedit                                                          
+      Reproduce   curl -s                                                                           
+                  'https://app.example.com:8443/admin/account/sign-in?return=%2Fadmin%2Fsettings%2Fu
+                  sers%2Fpermissions%2Fedit' | grep -ioE '.{0,80}(remember|keep me|stay             
+                  (signed|logged)).{0,80}'                                                          
+    Why         Reason it matters.                                                                  
+    Manual      1. Log in with the option ticked and note the lifetime of the cookie.               
+                2. Log out and check the remember-me token no longer logs you in.                   
+
+   INFO   JS-002  Script host does not resolve   1 of 3 targets                                     
+    app.example.com                                                                                 
+      URL         https://app.example.com/                                                          
+      Observed    https://cdn.gone-widgets.example.net/w.js                                         
+                  cdn.gone-widgets.example.net: NXDOMAIN                                            
+      Why         Reason it matters.                                                                
+      Reproduce   dig +short cdn.gone-widgets.example.net                                           
+                  dig cdn.gone-widgets.example.net | grep status                                    
+                                                                                                    
+  1 ok (use --verbose to list)                                                                      
+
+Shared infrastructure ──────────────────────────────────────────────────────────────────────────────
+
+  ╭──────────────── Shared by 2 targets ─────────────────╮                                          
+  │ Targets  app.example.com, app.example.com:8443/admin │                                          
+  │ IP       192.0.2.10                                  │                                          
+  ╰──────────────────────────────────────────────────────╯                                          
+
+Targets ────────────────────────────────────────────────────────────────────────────────────────────
+
+╭──────────────────────────────────────── app.example.com ─────────────────────────────────────────╮
+│ Target    https://app.example.com/                                                               │
+│ Resolved  192.0.2.10                                                                             │
+│ Tech      nginx 1.24.0                                                                           │
+│ WAF       not assessed in this run                                                               │
+│ TLS       TLSv1.2, TLSv1.3                                                                       │
+│ Requests  40 sent | 0 pages browsed | 0 blocked | 1m 01s                                         │
+╰──────────────────────────────────────────────────────────────────────────────────────────────────╯
+
+╭──────────────────────────────────────── app.example.com ─────────────────────────────────────────╮
+│ Target    https://app.example.com:8443/admin/                                                    │
+│ Resolved  192.0.2.10                                                                             │
+│ Tech      nginx 1.24.0                                                                           │
+│ WAF       not assessed in this run                                                               │
+│ TLS       TLSv1.2, TLSv1.3                                                                       │
+│ Requests  40 sent | 0 pages browsed | 0 blocked | 1m 01s                                         │
+╰──────────────────────────────────────────────────────────────────────────────────────────────────╯
+Not assessed
+  JSGoblin   DNS for third-party script hosts: no resolver configured
+
+╭──────────────────────────────────────── shop.example.com ────────────────────────────────────────╮
+│ Target    https://shop.example.com/                                                              │
+│ Pinned    192.0.2.20 (Cloudflare)                                                                │
+│ Tech      nginx 1.24.0                                                                           │
+│ WAF       not assessed in this run                                                               │
+│ TLS       TLSv1.2, TLSv1.3                                                                       │
+│ Requests  40 sent | 0 pages browsed | 0 blocked | 1m 01s                                         │
+╰──────────────────────────────────────────────────────────────────────────────────────────────────╯
+
+3 targets poked
+Evidence gathering is over to you.

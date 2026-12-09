@@ -54,6 +54,7 @@ CATALOGUE = {
         "Cookie sid scoped to the parent domain",
         "Cookie __Host-sid breaks its prefix rules",
         "Cookie sid set with different attributes",
+        "Remember me option on login form",
     ],
     "CLK": [
         "Page can be framed (no clickjacking protection)",
@@ -138,7 +139,7 @@ CATALOGUE = {
         "Symfony development front controller exposed",
         "ELMAH error log exposed",
         "ASP.NET trace viewer exposed",
-        "Tomcat Manager present",
+        "Admin interface reachable",
         "/backup.tar.gz responded",
         "/.htpasswd exists but is forbidden",
         "security.txt not present",
@@ -189,6 +190,8 @@ CATALOGUE = {
         "AngularJS 1.8.2 is end of life",
         "Lodash: version unknown",
         "Third-party scripts without Subresource Integrity",
+        "Script loaded from an unregistered domain",
+        "Script host does not resolve",
     ],
     "MTH": ["Risky methods advertised, not tested"],
     "DIP": ["Direct IP access possible, serves the same application"],
@@ -234,9 +237,13 @@ CATALOGUE = {
 OLDER = {
     "TLS": ["Weaker cipher offered: DES-CBC3-SHA", "Ciphers: cipherlist_NULL"],
     "TEC": ["X-Runtime header discloses server processing time"],
+    "DSC": ["Tomcat Manager present"],
 }
 # Statuses that never get an image, so their titles need no rule.
-NO_IMAGE = {"CCH": ["Caching of landing page"], "JS": ["Some JavaScript files not scanned"]}
+NO_IMAGE = {
+    "CCH": ["Caching of landing page"],
+    "JS": ["Some JavaScript files not scanned", "DNS for third-party script hosts"],
+}
 CASES = [
     (prefix, title)
     for catalogue in (CATALOGUE, OLDER)
@@ -255,6 +262,7 @@ def test_every_probegoblin_title_has_a_rule(prefix, title):
     [
         ("CCH", NO_IMAGE["CCH"][0], Status.OK),
         ("JS", NO_IMAGE["JS"][0], Status.NOT_ASSESSED),
+        ("JS", NO_IMAGE["JS"][1], Status.NOT_ASSESSED),
     ],
 )
 def test_ok_and_not_assessed_titles_get_no_image(tmp_path, prefix, title, status):

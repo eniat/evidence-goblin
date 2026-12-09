@@ -1,0 +1,393 @@
+{
+  "tool": "ProbeGoblin",
+  "version": "0.3.0",
+  "schema": 1,
+  "generated": "2026-12-01T10:00:00+00:00",
+  "levels": [
+    "critical",
+    "high",
+    "medium",
+    "low",
+    "info",
+    "manual_check",
+    "observation",
+    "not_assessed",
+    "ok"
+  ],
+  "login": null,
+  "proxy": null,
+  "targets": [
+    {
+      "target": "https://app.example.com/",
+      "host": "app.example.com",
+      "ips": [
+        "192.0.2.10"
+      ],
+      "cdn": null,
+      "pinned_ip": null,
+      "skipped_reason": null,
+      "tech_summary": [
+        "nginx 1.24.0"
+      ],
+      "waf_summary": null,
+      "tls_summary": "TLSv1.2, TLSv1.3",
+      "requests_sent": 40,
+      "pages_browsed": 0,
+      "blocked": 0,
+      "duration": 61.0,
+      "modules": [
+        {
+          "module": "HeaderGoblin",
+          "findings": [
+            {
+              "finding_id": "HDR-001",
+              "module": "HeaderGoblin",
+              "title": "Content-Security-Policy not enforced",
+              "status": "medium",
+              "affected_url": "https://app.example.com/",
+              "observed": "Content-Security-Policy is not sent",
+              "expected": "A policy that restricts script sources",
+              "why_it_matters": "Without an enforced policy, injected script runs with the page's full access.",
+              "remediation": "Send a Content-Security-Policy header that restricts script sources.",
+              "reproduce": [
+                "curl -s -I 'https://app.example.com/'"
+              ],
+              "manual_steps": [],
+              "references": []
+            }
+          ],
+          "tables": [],
+          "not_assessed_reason": null
+        },
+        {
+          "module": "CacheGoblin",
+          "findings": [
+            {
+              "finding_id": "CCH-001",
+              "module": "CacheGoblin",
+              "title": "Caching differs between authenticated and anonymous responses",
+              "status": "medium",
+              "affected_url": "https://app.example.com/account",
+              "observed": "Cache-Control: public, max-age=600 with the session",
+              "expected": null,
+              "why_it_matters": "A shared cache may serve one user's authenticated response to another, or keep it on a shared computer after logout.",
+              "remediation": null,
+              "reproduce": [
+                "curl -s -I 'https://app.example.com/account'"
+              ],
+              "manual_steps": [],
+              "references": []
+            }
+          ],
+          "tables": [],
+          "not_assessed_reason": null
+        },
+        {
+          "module": "JSGoblin",
+          "findings": [
+            {
+              "finding_id": "JS-002",
+              "module": "JSGoblin",
+              "title": "Script host does not resolve",
+              "status": "info",
+              "affected_url": "https://app.example.com/",
+              "observed": "https://cdn.gone-widgets.example.net/w.js\ncdn.gone-widgets.example.net: NXDOMAIN",
+              "expected": null,
+              "why_it_matters": "Reason it matters.",
+              "remediation": null,
+              "reproduce": [
+                "dig +short cdn.gone-widgets.example.net",
+                "dig cdn.gone-widgets.example.net | grep status"
+              ],
+              "manual_steps": [],
+              "references": []
+            },
+            {
+              "finding_id": "JS-003",
+              "module": "JSGoblin",
+              "title": "No inline event handlers",
+              "status": "ok",
+              "affected_url": "https://app.example.com/",
+              "observed": null,
+              "expected": null,
+              "why_it_matters": "Reason it matters.",
+              "remediation": null,
+              "reproduce": [
+                "curl -s -I 'https://app.example.com/'"
+              ],
+              "manual_steps": [],
+              "references": []
+            }
+          ],
+          "tables": [],
+          "not_assessed_reason": null
+        },
+        {
+          "module": "CookieGoblin",
+          "findings": [
+            {
+              "finding_id": "COO-001",
+              "module": "CookieGoblin",
+              "title": "Remember me option on login form",
+              "status": "low",
+              "affected_url": "https://app.example.com/login",
+              "observed": "Checkbox remember_me labelled 'Keep me signed in' on a form with a password field",
+              "expected": null,
+              "why_it_matters": "Reason it matters.",
+              "remediation": null,
+              "reproduce": [
+                "curl -s 'https://app.example.com/login' | grep -ioE '.{0,80}(remember|keep me|stay (signed|logged)).{0,80}'"
+              ],
+              "manual_steps": [
+                "Log in with the option ticked and note the lifetime of the cookie.",
+                "Log out and check the remember-me token no longer logs you in."
+              ],
+              "references": []
+            }
+          ],
+          "tables": [],
+          "not_assessed_reason": null
+        }
+      ],
+      "skipped_urls": [],
+      "interrupted": false
+    },
+    {
+      "target": "https://app.example.com:8443/admin/",
+      "host": "app.example.com",
+      "ips": [
+        "192.0.2.10"
+      ],
+      "cdn": null,
+      "pinned_ip": null,
+      "skipped_reason": null,
+      "tech_summary": [
+        "nginx 1.24.0"
+      ],
+      "waf_summary": null,
+      "tls_summary": "TLSv1.2, TLSv1.3",
+      "requests_sent": 40,
+      "pages_browsed": 0,
+      "blocked": 0,
+      "duration": 61.0,
+      "modules": [
+        {
+          "module": "HeaderGoblin",
+          "findings": [
+            {
+              "finding_id": "HDR-001",
+              "module": "HeaderGoblin",
+              "title": "Content-Security-Policy not enforced",
+              "status": "medium",
+              "affected_url": "https://app.example.com:8443/admin/",
+              "observed": "Content-Security-Policy is not sent",
+              "expected": "A policy that restricts script sources",
+              "why_it_matters": "Without an enforced policy, injected script runs with the page's full access.",
+              "remediation": "Send a Content-Security-Policy header that restricts script sources.",
+              "reproduce": [
+                "curl -s -I 'https://app.example.com:8443/admin/'"
+              ],
+              "manual_steps": [],
+              "references": []
+            }
+          ],
+          "tables": [],
+          "not_assessed_reason": null
+        },
+        {
+          "module": "DisclosureGoblin",
+          "findings": [
+            {
+              "finding_id": "DSC-001",
+              "module": "DisclosureGoblin",
+              "title": "Admin interface reachable",
+              "status": "medium",
+              "affected_url": "https://app.example.com:8443/manager/html",
+              "observed": "Tomcat Manager at https://app.example.com:8443/manager/html\nStatus 401: asks for credentials (Basic realm=\"Tomcat Manager Application\")",
+              "expected": "Not reachable from the tester's network",
+              "why_it_matters": "Reason it matters.",
+              "remediation": null,
+              "reproduce": [
+                "curl -s -L -o /dev/null -D - 'https://app.example.com:8443/manager/html'"
+              ],
+              "manual_steps": [
+                "Confirm with the client whether this interface should be reachable from here.",
+                "Test default or weak credentials only if the engagement allows it."
+              ],
+              "references": [
+                "https://tomcat.apache.org/tomcat-9.0-doc/manager-howto.html"
+              ]
+            }
+          ],
+          "tables": [],
+          "not_assessed_reason": null
+        },
+        {
+          "module": "CookieGoblin",
+          "findings": [
+            {
+              "finding_id": "COO-001",
+              "module": "CookieGoblin",
+              "title": "Remember me option on login form",
+              "status": "low",
+              "affected_url": "https://app.example.com:8443/admin/account/sign-in?return=%2Fadmin%2Fsettings%2Fusers%2Fpermissions%2Fedit",
+              "observed": "Checkbox remember_me labelled 'Keep me signed in' on a form with a password field",
+              "expected": null,
+              "why_it_matters": "Reason it matters.",
+              "remediation": null,
+              "reproduce": [
+                "curl -s 'https://app.example.com:8443/admin/account/sign-in?return=%2Fadmin%2Fsettings%2Fusers%2Fpermissions%2Fedit' | grep -ioE '.{0,80}(remember|keep me|stay (signed|logged)).{0,80}'"
+              ],
+              "manual_steps": [
+                "Log in with the option ticked and note the lifetime of the cookie.",
+                "Log out and check the remember-me token no longer logs you in."
+              ],
+              "references": []
+            }
+          ],
+          "tables": [],
+          "not_assessed_reason": null
+        },
+        {
+          "module": "JSGoblin",
+          "findings": [
+            {
+              "finding_id": "JS-001",
+              "module": "JSGoblin",
+              "title": "DNS for third-party script hosts",
+              "status": "not_assessed",
+              "affected_url": "https://app.example.com:8443/admin/",
+              "observed": "Not assessed: no resolver configured",
+              "expected": null,
+              "why_it_matters": "Reason it matters.",
+              "remediation": null,
+              "reproduce": [
+                "curl -s -I 'https://app.example.com:8443/admin/'"
+              ],
+              "manual_steps": [],
+              "references": []
+            }
+          ],
+          "tables": [],
+          "not_assessed_reason": null
+        }
+      ],
+      "skipped_urls": [],
+      "interrupted": false
+    },
+    {
+      "target": "https://shop.example.com/",
+      "host": "shop.example.com",
+      "ips": [
+        "192.0.2.20"
+      ],
+      "cdn": "Cloudflare",
+      "pinned_ip": "192.0.2.20",
+      "skipped_reason": null,
+      "tech_summary": [
+        "nginx 1.24.0"
+      ],
+      "waf_summary": null,
+      "tls_summary": "TLSv1.2, TLSv1.3",
+      "requests_sent": 40,
+      "pages_browsed": 0,
+      "blocked": 0,
+      "duration": 61.0,
+      "modules": [
+        {
+          "module": "HeaderGoblin",
+          "findings": [
+            {
+              "finding_id": "HDR-001",
+              "module": "HeaderGoblin",
+              "title": "Content-Security-Policy not enforced",
+              "status": "medium",
+              "affected_url": "https://shop.example.com/",
+              "observed": "Content-Security-Policy is not sent",
+              "expected": "A policy that restricts script sources",
+              "why_it_matters": "Without an enforced policy, injected script runs with the page's full access.",
+              "remediation": "Send a Content-Security-Policy header that restricts script sources.",
+              "reproduce": [
+                "curl -s -I 'https://shop.example.com/'"
+              ],
+              "manual_steps": [],
+              "references": []
+            }
+          ],
+          "tables": [],
+          "not_assessed_reason": null
+        },
+        {
+          "module": "JSGoblin",
+          "findings": [
+            {
+              "finding_id": "JS-001",
+              "module": "JSGoblin",
+              "title": "Script loaded from an unregistered domain",
+              "status": "high",
+              "affected_url": "https://shop.example.com/",
+              "observed": "https://cdn.old-widgets.example/w.js\ncdn.old-widgets.example: NXDOMAIN; old-widgets.example is not registered",
+              "expected": null,
+              "why_it_matters": "Reason it matters.",
+              "remediation": null,
+              "reproduce": [
+                "dig +short cdn.old-widgets.example",
+                "dig cdn.old-widgets.example | grep status",
+                "whois old-widgets.example"
+              ],
+              "manual_steps": [
+                "Confirm with whois or a registrar search that old-widgets.example can be registered. Do not register it without the client's agreement."
+              ],
+              "references": []
+            }
+          ],
+          "tables": [],
+          "not_assessed_reason": null
+        },
+        {
+          "module": "CacheGoblin",
+          "findings": [
+            {
+              "finding_id": "CCH-001",
+              "module": "CacheGoblin",
+              "title": "Caching differs between authenticated and anonymous responses",
+              "status": "low",
+              "affected_url": "https://shop.example.com/basket",
+              "observed": "Cache-Control: private, max-age=60 with the session",
+              "expected": null,
+              "why_it_matters": "A shared cache may serve one user's authenticated response to another, or keep it on a shared computer after logout.",
+              "remediation": null,
+              "reproduce": [
+                "curl -s -I 'https://shop.example.com/basket'"
+              ],
+              "manual_steps": [],
+              "references": []
+            }
+          ],
+          "tables": [],
+          "not_assessed_reason": null
+        }
+      ],
+      "skipped_urls": [],
+      "interrupted": false
+    },
+    {
+      "target": "https://gone.example.com/",
+      "host": "gone.example.com",
+      "ips": [],
+      "cdn": null,
+      "pinned_ip": null,
+      "skipped_reason": "DNS lookup failed",
+      "tech_summary": [],
+      "waf_summary": null,
+      "tls_summary": null,
+      "requests_sent": 0,
+      "pages_browsed": 0,
+      "blocked": 0,
+      "duration": 61.0,
+      "modules": [],
+      "skipped_urls": [],
+      "interrupted": false
+    }
+  ]
+}

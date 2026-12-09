@@ -3,7 +3,8 @@
 A rule is matched on the finding's tool, ID prefix and a title pattern (IDs are numbered per
 target, so the number itself means nothing). It says which command to build, what to box
 and blur, and which findings share an image. Commands are only ever built from these
-templates; text from the input file (Reproduce in particular) never reaches a command line.
+templates; text from the input file (Reproduce in particular) never reaches a command line,
+apart from values checked first: a DNS name (is_dns_name) or a number such as --max-rate.
 
 Templates use <<name>> placeholders. In commands they are replaced as they are; in box
 patterns the value is regex-escaped first.
@@ -81,6 +82,7 @@ class Rule:
     arg_boxes: tuple[str, ...] = ()
     grep: str | None = None
     grep_ignore_case: bool = False
+    grep_reason: str = ""  # why the capture failed when no line has the grep text
     follow: bool = False
     http: bool = True  # expects an HTTP response in the output
     blur: tuple[str, ...] = ()
@@ -192,6 +194,17 @@ BODY = ("curl", "-s")
 def header_line(name: str) -> str:
     """Pattern for a header line, case-insensitive (HTTP/2 lower-cases names)."""
     return rf"(?i)^{name}:"
+
+
+DNS_NAME = re.compile(
+    r"^(?=.{1,253}$)[A-Za-z0-9_](?:[A-Za-z0-9_-]{0,62})(?:\.[A-Za-z0-9_](?:[A-Za-z0-9_-]{0,62}))*$"
+)
+
+
+def is_dns_name(text: str) -> bool:
+    """A plain DNS name: letters, digits, hyphens and dots, never starting with a hyphen, so
+    it cannot be read as a command option."""
+    return bool(DNS_NAME.match(text))
 
 
 def observed_lines(finding: Finding) -> list[str]:

@@ -180,6 +180,23 @@ def selected(finding: Finding, target: Target, settings: Settings) -> bool:
     return True
 
 
+def nmap_options(argv: list[str], values: dict, max_rate: int | None) -> list[str]:
+    """What PortGoblin's own nmap run had: the SNI name it sent (its tls.servername script
+    argument) and its --max-rate. Its timing template and min-rate are not copied."""
+    argv = list(argv)
+    extra = values.get("script_args")
+    if extra and "--script-args" in argv:
+        at = argv.index("--script-args") + 1
+        argv[at] = f"{argv[at]},{extra}"
+    elif extra and "--script" in argv:
+        at = argv.index("--script") + 2
+        argv[at:at] = ["--script-args", extra]
+    if max_rate:
+        at = argv.index("-p") if "-p" in argv else len(argv) - 1  # before the address
+        argv[at:at] = ["--max-rate", str(max_rate)]
+    return argv
+
+
 def in_scope(url: str, target: Target) -> bool:
     host = (urlsplit(url).hostname or "").lower()
     return bool(host) and host in target.addresses
@@ -459,7 +476,8 @@ class Executor:
                 lines = grep_fixed(result.text, literal, rule.grep_ignore_case)
                 command += " | " + display(grep_command(literal, rule.grep_ignore_case))[0]
                 if not lines:
-                    raise CaptureFailed(f"no line contains {literal!r}")
+                    reason = fill(rule.grep_reason, values) if rule.grep_reason else ""
+                    raise CaptureFailed(reason or f"no line contains {literal!r}")
             elif rule.pipe == "favicon":
                 lines = [str(mmh3.hash(base64.encodebytes(result.stdout)))]
                 command += " | " + FAVICON_PIPE
@@ -484,6 +502,8 @@ class Executor:
     def run_exec(self, capture: Capture) -> Produced:
         rule, values = capture.rule, capture.values
         argv = list(values["argv"]) if "argv" in values else [fill(p, values) for p in rule.command]
+        if argv[0] == "nmap":
+            argv = nmap_options(argv, values, capture.target.max_rate)
         argv[0] = find_tool(argv[0]) or argv[0]
         if argv[0] == "nmap" and ":" in values["host"]:
             argv.insert(1, "-6")

@@ -12,6 +12,7 @@ from evidencegoblin.models import Finding, Target
 from evidencegoblin.rules import BODY, Box, Rule
 
 STATUS = Box(r"^HTTP/\S+ \d{3}", "status line")
+LOGIN = re.compile(r"(?i)type=[\"']?password\b|<title>")
 FILE = ("curl", "-s", "-i", "-r", "0-4095")
 MAX_FILE = 16384
 
@@ -100,8 +101,39 @@ def exposed(title: str, proof: str) -> Rule:
     )
 
 
+def _admin_reachable(lines, _values=None) -> str | None:
+    """ProbeGoblin's test: 401 asks for credentials; 200 shows a login form or the product."""
+    statuses = [m.group(1) for line in lines if (m := re.match(r"^HTTP/\S+ (\d{3})", line.text))]
+    if not statuses:
+        return "no HTTP response"
+    if statuses[-1] == "401":
+        return None
+    if statuses[-1] != "200":
+        return f"status {statuses[-1]}: the interface did not answer 200 or 401"
+    if not any(line.boxes for line in lines if LOGIN.search(line.text)):
+        return "status 200 without a login form or page title"
+    return None
+
+
 RULES = [
     *(exposed(title, proof) for title, proof in PROOF.items()),
+    Rule(
+        "DSC",
+        "Admin interface reachable",
+        "curl -s -i, following redirects in scope; box the status, WWW-Authenticate and the "
+        "password field or title",
+        command=("curl", "-s", "-i"),
+        follow=True,
+        max_bytes=MAX_FILE,
+        body_lines=15,
+        boxes=(
+            STATUS,
+            Box(r"(?i)^www-authenticate:", "WWW-Authenticate", required=False),
+            Box(r"(?i)type=[\"']?password\b", "password field", required=False),
+            Box(r"(?i)<title>", "page title", required=False),
+        ),
+        verify=_admin_reachable,
+    ),
     Rule(
         "DSC",
         "Backup archive downloadable",

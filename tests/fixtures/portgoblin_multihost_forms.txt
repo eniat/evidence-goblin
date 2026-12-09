@@ -1,0 +1,101 @@
+PortGoblin 0.2.0 | Knocking on every door
+
+╭──────────────────────────────────────────────────────────────────────────────────────────────────────────────────────╮
+│ Mode      External | Cautious (-T3, min-rate 100)                                                                    │
+│ Targets   198.51.100.0/28 (16 hosts)                                                                                 │
+│ Live      13 hosts with open ports, 2 with none | 21 TCP open | 1 UDP open                                           │
+│ Duration  14m                                                                                                        │
+│ Results   0 critical | 1 high | 2 medium | 1 low | 1 info | 1 manual check                                           │
+│ Max rate  50 packets per second (--max-rate)                                                                         │
+╰──────────────────────────────────────────────────────────────────────────────────────────────────────────────────────╯
+
+Overview   13 hosts with open ports, 6 findings
+                                                                                                                        
+  ID           Finding                                               Hosts   Worst                                      
+ ──────────────────────────────────────────────────────────────────────────────────                                     
+  EXPOSE-001   File sharing or RPC service exposed to the internet   1       HIGH                                       
+  SSH-001      Weak SSH algorithms offered                           3       MED                                        
+                                                                                                                        
+  No open ports    198.51.100.14-15
+  Down or skipped  none
+
+Results by host
+  198.51.100.1   0  1  0
+
+Findings across 13 hosts   1 high | 2 medium | 1 low | 1 info | 1 manual check
+
+   HIGH   EXPOSE-001  File sharing or RPC service exposed to the internet   1 of 13 hosts
+    198.51.100.2:445/tcp
+      Observed     TCP 445 open, Samba smbd 4                                                                           
+      Why          Reason it matters.                                                                                   
+      Reproduce    nmap -Pn -sV -p 445 198.51.100.2                                                                     
+
+   MEDIUM   SSH-001  Weak SSH algorithms offered   3 of 13 hosts
+    198.51.100.3:22/tcp
+      Observed     1. LOW SSH CBC mode ciphers offered: aes128-cbc                                                      
+                   2. LOW SSH CBC mode ciphers offered: aes228-cbc                                                      
+                   3. LOW SSH CBC mode ciphers offered: aes328-cbc                                                      
+                   4. LOW SSH CBC mode ciphers offered: aes428-cbc                                                      
+                   5. LOW SSH CBC mode ciphers offered: aes528-cbc                                                      
+                   (+2 more, --verbose shows all)                                                                       
+      Reproduce    nmap -Pn -sV --script ssh2-enum-algos -p 22 198.51.100.3                                             
+                   ssh -vv 198.51.100.3 -p 22  (shows offers)                                                           
+      Manual       Ask the client which clients still need the old algorithms.                                          
+    2 hosts at LOW, same result
+      Observed     1. LOW SSH CBC mode ciphers offered: aes128-cbc                                                      
+      Manual       Check whether these are jump hosts.                                                                  
+      198.51.100.4:2222/tcp  nmap -Pn -sV --script ssh2-enum-algos -p 2222 198.51.100.4                                 
+                             ssh -vv 198.51.100.4 -p 2222  (shows offers)                                               
+      198.51.100.5:22/tcp    nmap -Pn -sV --script ssh2-enum-algos -p 22 198.51.100.5                                   
+                             ssh -vv 198.51.100.5 -p 22  (shows offers)                                                 
+    Why          1. CBC mode in SSH has known plaintext-recovery weaknesses; CTR and GCM modes avoid them.              
+    Fix          1. Remove them from Ciphers in sshd_config, then restart sshd.                                         
+
+   MANUAL CHECK   VER-001  Apache httpd 2.4.49 (mod_proxy and mod_cgi enabled): KEV-listed CVE, public exploit and 
+Metasploit module   2 of 13 hosts, same result
+    Observed     Apache httpd 2.4.49                                                                                    
+                 CVE-2021-41773 CVSS 7.5 KEV (version-based, unconfirmed)                                               
+    198.51.100.6:80/tcp  nmap -Pn -sV -p 80 198.51.100.6                                                                
+    198.51.100.7:80/tcp  nmap -Pn -sV -p 80 198.51.100.7                                                                
+    Reproduce    searchsploit --cve CVE-2021-41773                                                                      
+    Why          Reason it matters.                                                                                     
+    Manual       Confirm the exact version and patch level on the host.                                                 
+
+   LOW   EXPOSE-002  SNMP exposed to the internet   1 of 13 hosts
+    198.51.100.8:161/udp
+      Observed     UDP 161 open, SNMPv1 server; public                                                                  
+      Why          Reason it matters.                                                                                   
+      Reproduce    sudo nmap -Pn -sU -sV -p 161 198.51.100.8                                                            
+
+   MEDIUM   FTP-001  Anonymous FTP login allowed   2 of 13 hosts, same result
+    Observed     anonymous login allowed; top-level names: pub                                                          
+    198.51.100.9:21/tcp   nmap -Pn -sV --script ftp-anon -p 21 198.51.100.9                                             
+    198.51.100.10:21/tcp  nmap -Pn -sV --script ftp-anon -p 21 198.51.100.10                                            
+    Reproduce    ftp <host> 21  (user anonymous)                                                                        
+    Why          Reason it matters.                                                                                     
+
+   OBSERVATION   SCOPE-001  Address may belong to a CDN or hosting provider   2 of 13 hosts
+    198.51.100.11
+      Observed     reverse DNS edge-11.cdn.cloudflare.net (Cloudflare)                                                  
+    198.51.100.12
+      Observed     port 443 Server header cloudflare (Cloudflare)                                                       
+    Why          The address looks like a provider's, which serves many customers. The scan may have reached the        
+                 provider rather than the client's own server.                                                          
+    Manual       Confirm with the client that the address is theirs to authorise, or that the provider's terms allow    
+                 testing, before reporting findings on it.                                                              
+
+   INFO   EXPOSE-003  SSH exposed to the internet   1 of 13 hosts
+    198.51.100.13:22/tcp
+      Observed     TCP 22 open, OpenSSH 9.6p1                                                                           
+      Why          Reason it matters.                                                                                   
+      Reproduce    nmap -Pn -sV -p 22 198.51.100.13                                                                     
+
+Vulnerable versions   1 service
+  Every row is MANUAL CHECK.
+   MANUAL CHECK   VER-009  Not a finding row   1 of 13 hosts
+
+Hosts   13 with open ports
+
+198.51.100.3
+  Findings      SSH-001 MED
+

@@ -75,6 +75,7 @@ class Target:
     findings: list[Finding] = field(default_factory=list)
     source: str = ""
     line: int = 0
+    max_rate: int | None = None  # PortGoblin's --max-rate, kept on every nmap rerun
 
     @property
     def scheme(self) -> str:

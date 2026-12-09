@@ -168,6 +168,8 @@ PORT_TITLES = [
     ("TLS-005", "TLS certificate signed with SHA-1"),
     ("VER-001", "OpenSSH 7.2p2: KEV-listed CVE"),
     ("EOL-001", "End-of-life software: Apache HTTP Server 2.2"),
+    *(("EXPOSE-001", title) for title in rules.EXPOSE_TITLES),
+    ("SCOPE-001", "Address may belong to a CDN or hosting provider"),
 ]
 
 

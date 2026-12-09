@@ -19,10 +19,20 @@ import shutil
 import subprocess
 from datetime import UTC, datetime
 from functools import lru_cache
+from urllib.parse import urlsplit
 
 from evidencegoblin.models import Finding, Result, Target
 from evidencegoblin.render import merge
-from evidencegoblin.rules import BODY, MANUAL, Box, Rule, Unsupported, find_tool
+from evidencegoblin.rules import (
+    BODY,
+    MANUAL,
+    Box,
+    Rule,
+    Unsupported,
+    find_tool,
+    is_dns_name,
+    observed_lines,
+)
 
 NMAP = ("nmap", "-Pn", "-sV")
 PORT_LINE = r"^<<port>>/(?:tcp|udp)\s+open"
@@ -41,8 +51,11 @@ def nse(
     need_any: bool = False,
     values=None,
     verify=None,
+    when=None,
 ) -> Rule:
     command = [*NMAP, *(["-sU"] if udp else [])]
+    if scripts.startswith("ssl-"):
+        values = _with_sni(values)  # TLS scripts send the name PortGoblin sent
     if scripts:
         command += ["--script", scripts]
     if args:
@@ -61,9 +74,40 @@ def nse(
         need_any=need_any,
         values=values,
         verify=verify,
+        when=when,
         boxes=boxes,
         seconds=60 if udp else 25,
     )
+
+
+SERVER_NAME = re.compile(r"(?:^|[\s',])tls\.servername=([^\s',]+)")
+
+
+def server_name(finding: Finding, target: Target) -> str | None:
+    """The SNI name PortGoblin's TLS check sent to this host and port (tls.servername in its
+    nmap Reproduce), if it is a plain DNS name. Without it a server with several sites may
+    answer with its default certificate and ciphers."""
+    port = urlsplit(finding.url).port
+    for step in finding.reproduce:
+        words = step.split()
+        if "nmap" not in words[:2] or target.host not in words or "-p" not in words[:-1]:
+            continue
+        ports = words[words.index("-p") + 1].split(",")
+        found = SERVER_NAME.search(step)
+        if found and (port is None or str(port) in ports) and is_dns_name(found.group(1)):
+            return found.group(1)
+    return None
+
+
+def _with_sni(hook):
+    def values(finding: Finding, target: Target) -> dict:
+        found = dict(hook(finding, target)) if hook else {}
+        name = server_name(finding, target)
+        if name:
+            found["script_args"] = f"tls.servername={name}"
+        return found
+
+    return values
 
 
 def any_of(*patterns: str, label: str = "result line", scope: str = "last") -> tuple[Box, ...]:
@@ -351,6 +395,55 @@ def _web_base(finding: Finding, target: Target) -> dict:
             scheme = "https"
     base = f"{scheme}://{target.host}:{port}"
     return {"base": base, "urls": [f"{base}/", f"{base}/_cat/indices?h=index"]}
+
+
+# Internet exposure and provider addresses (portgoblin/analysis/external.py)
+
+EXPOSE_TITLES = (
+    "File sharing or RPC service exposed to the internet",
+    "Database service exposed to the internet",
+    "Remote administration service exposed to the internet",
+    "Container or orchestration API exposed to the internet",
+    "SNMP exposed to the internet",
+    "SSH exposed to the internet",
+)
+SCOPE_TITLE = "Address may belong to a CDN or hosting provider"
+PROVIDER = re.compile(
+    r"^(?:reverse DNS (?P<name>\S+)"
+    r"|port (?P<port>\d+) (?P<kind>product|Server header) (?P<word>.+?))"
+    r" \((?P<provider>[^()]+)\)$"
+)
+
+
+def provider_evidence(finding: Finding) -> re.Match | None:
+    """Why PortGoblin thinks the address is a provider's: 'reverse DNS <name> (Provider)',
+    'port N product <product> (Provider)' or 'port N Server header <value> (Provider)'.
+    Single-host saves put the address first ('192.0.2.5: reverse DNS ...')."""
+    address = urlsplit(finding.url).hostname or ""
+    for line in observed_lines(finding):
+        found = PROVIDER.match(line.removeprefix(f"{address}: "))
+        if found:
+            return found
+    return None
+
+
+def _provider_kind(kind: str):
+    def when(finding: Finding) -> bool:
+        found = provider_evidence(finding)
+        if found is None:
+            return kind == "unknown"
+        return (found.group("kind") or "dns") == kind
+
+    return when
+
+
+def _provider_values(finding: Finding, _target: Target) -> dict:
+    found = provider_evidence(finding)
+    if found is None:
+        raise Unsupported(Result.FAILED, "Observed does not say why (reverse DNS, product, header)")
+    if found.group("name") and not is_dns_name(found.group("name").rstrip(".")):
+        raise Unsupported(Result.FAILED, f"not a DNS name: {found.group('name')}")
+    return {k: v for k, v in found.groupdict().items() if v is not None}
 
 
 RULES = [
@@ -653,5 +746,62 @@ RULES = [
         root=True,
         boxes=(Box(PORT_LINE, "service version line"),),
         seconds=60,
+    ),
+    nse(
+        "EXPOSE",
+        alternatives(EXPOSE_TITLES),
+        "",
+        "nmap -Pn -sV -sU -p <port> (root); box the open UDP port line",
+        Box(r"^<<port>>/udp\s+open\s", "open UDP port line"),
+        udp=True,
+        when=lambda f: f.url.startswith("udp://"),
+    ),
+    nse(
+        "EXPOSE",
+        alternatives(EXPOSE_TITLES),
+        "",
+        "nmap -Pn -sV -p <port>; box the open port line and its service",
+        Box(PORT_LINE, "open port line"),
+    ),
+    Rule(
+        "SCOPE",
+        SCOPE_TITLE,
+        "nmap -sL <ip> (reverse DNS only, nothing sent to the host); box the name",
+        tool="portgoblin",
+        runner="exec",
+        command=("nmap", "-sL", "<<host>>"),
+        tools=("nmap",),
+        http=False,
+        when=_provider_kind("dns"),
+        values=_provider_values,
+        boxes=(Box(r"Nmap scan report for <<name>>", "reverse DNS <<name>>"),),
+        seconds=5,
+    ),
+    nse(
+        "SCOPE",
+        SCOPE_TITLE,
+        "",
+        "nmap -Pn -sV -p <port>; box the port line with the provider's product",
+        Box(r"(?i)^<<port>>/tcp\s+open\s.*<<word>>", "product <<word>>"),
+        values=_provider_values,
+        when=_provider_kind("product"),
+    ),
+    nse(
+        "SCOPE",
+        SCOPE_TITLE,
+        "http-server-header",
+        "nmap http-server-header -p <port>; box the provider's Server header",
+        Box(r"(?i)http-server-header:.*<<word>>|^\|_?\s+<<word>>", "Server header <<word>>"),
+        values=_provider_values,
+        when=_provider_kind("Server header"),
+    ),
+    Rule(
+        "SCOPE",
+        SCOPE_TITLE,
+        "manual: Observed does not say why the address looks like a provider's",
+        kind=MANUAL,
+        tool="portgoblin",
+        when=_provider_kind("unknown"),
+        reason="check reverse DNS and the service banners for the provider's name",
     ),
 ]
