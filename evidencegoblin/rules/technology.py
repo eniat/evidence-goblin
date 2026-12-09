@@ -28,6 +28,22 @@ def _hash(finding: Finding, _target: Target) -> dict:
     return {"hash": match.group(1)}
 
 
+TIMING_NAMES = ("Server-Timing", "X-Runtime", "X-Envoy-Upstream-Service-Time")
+
+
+def _timing_headers(finding: Finding, _target: Target) -> dict:
+    """Header names from lines such as 'X-Runtime (server processing time) on 1 response, e.g.
+    X-Runtime: 0.0123'. Values change between requests, so only the names are used."""
+    names = []
+    pattern = rf"(?i)(?:^|\s)({'|'.join(map(re.escape, TIMING_NAMES))}) \("
+    for name in re.findall(pattern, finding.observed.text):
+        if name not in names:
+            names.append(name)
+    if not names:
+        raise Unsupported(Result.FAILED, "no timing header named in Observed")
+    return {"items": names}
+
+
 RULES = [
     Rule(
         "TEC",
@@ -36,6 +52,14 @@ RULES = [
         "curl the URL; box the header line named in the title",
         command=HEADERS,
         boxes=(Box(header_line("<<name>>"), "<<name>> header"),),
+    ),
+    Rule(
+        "TEC",
+        "Timing headers disclose server processing time",
+        "curl the first URL; box every timing header line still returned (names, not values)",
+        command=HEADERS,
+        values=_timing_headers,
+        boxes=(Box(header_line("<<item>>"), "timing header", each="items"),),
     ),
     Rule(
         "TEC",

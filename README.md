@@ -76,14 +76,14 @@ evidencegoblin capture results.txt --cookie "session=<value>" --header "X-Pentes
 
 ### Options
 
-- `--issues-only`: only `ISSUE` findings. By default `ISSUE`, `MANUAL CHECK` and `OBSERVATION` are evidenced; `NOT ASSESSED` and `OK` are ignored.
+- `--issues-only`: only `CRITICAL`, `HIGH`, `MEDIUM`, `LOW` and `INFO` findings. By default those, `MANUAL CHECK` and `OBSERVATION` are evidenced; `NOT ASSESSED` and `OK` are ignored. Output saved before the severity levels (`ISSUE`, PortGoblin's `CHECK` and `NOTE`) still reads, with `ISSUE` counted as an issue.
 - `--only`: IDs, for example `HDR-001,TLS-005`. ProbeGoblin numbers IDs per target, so `HDR-001` matches it on every target; use `host:HDR-001` for one target.
 - `--skip`: module prefixes or IDs, for example `WAF,TEC` or `HDR-003`.
 - `--out`: base folder for images (default `evidence`).
 - `--yes`: no prompts. Existing images are kept and listed as `skipped: image exists`.
 - `--overwrite`: replace existing images. Without it or `--yes`, you are asked once at pre-flight to overwrite, skip or abort.
 - `--cookie`, `--header`: sent to the target only, and blurred in the images. Needed when ProbeGoblin ran with them; those findings fail until you give them.
-- `--max-hosts N`: PortGoblin only, images for the first N hosts of each finding ID.
+- `--max-hosts N`: PortGoblin only, images for the first N hosts of each finding, counted by prefix and title (IDs are numbered per report).
 - `--wrap N`: characters before a line wraps (default 140).
 - `--version`.
 
@@ -108,6 +108,8 @@ evidencegoblin capture results.txt --cookie "session=<value>" --header "X-Pentes
 
 ## Results
 
+The summary table lists each finding's ID, Level (as the Goblin rated it), Title, Result and File.
+
 - `captured`: the image is saved. The summary shows its path.
 - `manual`: can't be evidenced automatically, for example cookies issued after login, or anything on another host. ProbeGoblin's manual steps are listed under the table.
 - `failed`: with the reason, for example `timeout`, `curl exit 7 (could not connect)`, `testssl not installed`, or `no longer reported: not vulnerable (OK)`.
@@ -117,7 +119,8 @@ evidencegoblin capture results.txt --cookie "session=<value>" --header "X-Pentes
 ## Images
 
 - `evidence/<host>/<ID>_<slug>.png`, for example `evidence/test.example.com/HDR-001_content-security-policy-not-enforced.png`.
-- Findings shown by the same command share one image named from the first and last ID, for example `TLS-005-012_weak-cipher-suites.png`: all weak ciphers, TLS 1.0 and 1.1, BEAST, findings about one cookie, compression and BREACH.
+- Findings shown by the same command share one image named from the first and last ID, for example `TLS-005-012_old-protocols-offered.png`: TLS 1.0 and 1.1, BEAST, findings about one cookie, caching headers on one page, compression and BREACH.
+- A grouped finding (for example `Content-Security-Policy weaknesses` or PortGoblin's `Weak SSH algorithms offered`) is one image with every problem its numbered Observed lines name boxed. `Rating:` and `Raised to` lines in Why are never used as evidence.
 - When testssl gives different results per IP, each IP gets its own image, `<name>_<ip>.png`, and the summary says so.
 - Dark terminal window: the command with the target URL boxed, then the output with the proof boxed in red. Cookie values, Authorization values, JWTs and anything that looks like a secret are blurred, names stay readable.
 - Lines longer than 140 characters wrap with a 2-space indent. Output over 40 lines keeps the start and every boxed line with 2 lines either side; gaps show as `...`.
@@ -130,7 +133,7 @@ evidencegoblin capture results.txt --cookie "session=<value>" --header "X-Pentes
 - HeaderGoblin: the header line, the weak token (`'unsafe-inline'`, `max-age=3600`), or the URL alone when a header is missing (checked to be absent now). A `<meta>` policy is shown from the page source.
 - CookieGoblin: the `Set-Cookie` line with the value blurred. Cookies set by JavaScript and cookies after login are manual.
 - ClickjackGoblin: the Chromium PoC, failed if framing is now blocked.
-- CacheGoblin: the caching headers, per page.
+- CacheGoblin: the caching headers, per page. With no sensitive page, ProbeGoblin checks the landing page, and those findings use the same rules.
 - CompressionGoblin: the `Accept-Encoding: gzip, br` argument and `content-encoding`.
 - CORSGoblin: the probe Origin and the `access-control-allow-*` lines.
 - RedirectGoblin: status and Location lines per hop, `http://` resources in the source, and Chromium's Mixed Content console messages. Redirect parameters are manual.
@@ -142,14 +145,15 @@ evidencegoblin capture results.txt --cookie "session=<value>" --header "X-Pentes
 - JSGoblin: the version string in the library file, and script tags without `integrity`. Versions found only at runtime are manual.
 - MethodsGoblin: the `Allow` lines from `OPTIONS`.
 - IPGoblin: the status line and page title on the bare IP.
-- TLSGoblin: testssl `-p`, `-E`, `-S`, `-A`, `-L` and the other single checks, with the result line boxed. CBC ciphers have only `CBC` boxed in their IANA name.
+- TLSGoblin: testssl `-p`, `-E`, `-S`, `-A`, `-L` and the other single checks, with the result line boxed. Titles read `<Group>: <plain name>` (for example `Vulnerabilities: Heartbleed`) and map back to testssl's ids. `Weaker ciphers offered` is one `-s -E` run with each listed category line and cipher boxed; CBC ciphers have only `CBC` boxed in their IANA name. `Wildcard certificate in use` boxes the wildcard names in the Common Name and SAN lines from `-S`.
 - WAFGoblin: the CDN or WAF headers and cookies. wafw00f itself is never run.
-- TechnologyGoblin: version and debug headers, the version behind a CVE list, and the favicon hash.
+- TechnologyGoblin: version and debug headers, the version behind a CVE list, and the favicon hash. `Timing headers disclose server processing time` is one image of the affected URL with every listed timing header (`Server-Timing`, `X-Runtime`, `X-Envoy-Upstream-Service-Time`) still returned boxed; header names are matched, never values.
 
 ## PortGoblin
 
 - One image per host, under `evidence/<ip>/`.
-- nmap NSE output with the result boxed: SMB signing and SMBv1, SSH algorithms (exactly the ones PortGoblin listed), TLS protocols, grades and certificates, FTP, LDAP, NFS, rsync, RDP, VNC, X11, SNMP, IPMI, Redis and MongoDB.
+- nmap NSE output with the result boxed: SMB signing and SMBv1, SSH algorithms, TLS protocols, cipher suites and certificates, FTP, LDAP, NFS, rsync, RDP, VNC, X11, SNMP, IPMI, Redis and MongoDB.
+- A single title boxes only its own problem (for example `SSH CBC mode ciphers offered` boxes the CBC ciphers, `TLS 1.0 offered` the TLSv1.0 heading). A group (`Weak SSH algorithms offered`, `Legacy SSL or TLS protocols offered`, `Weak TLS cipher suites offered`, `Weak TLS certificate key or signature`, `SMB signing weaknesses`) boxes the problems its numbered lines name, or all of that kind when PortGoblin cut that host's lines.
 - Certificates are rechecked on the fresh output: expired against today, self-signed by subject and issuer, weak by key type, size and signature.
 - Elasticsearch and Docker through curl, over http or https as PortGoblin used.
 - Version and end-of-life findings: the service version line from `nmap -sV`.

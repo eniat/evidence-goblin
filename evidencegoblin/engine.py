@@ -24,7 +24,15 @@ from evidencegoblin.capture import (
     testssl_argv,
 )
 from evidencegoblin.config import Settings
-from evidencegoblin.models import EVIDENCED, Finding, Outcome, ParseResult, Result, Status, Target
+from evidencegoblin.models import (
+    EVIDENCED,
+    SEVERITIES,
+    Finding,
+    Outcome,
+    ParseResult,
+    Result,
+    Target,
+)
 from evidencegoblin.render import GAP, Line, blur_spans, merge, render
 from evidencegoblin.rules import (
     MANUAL,
@@ -156,7 +164,7 @@ class Plan:
 def selected(finding: Finding, target: Target, settings: Settings) -> bool:
     if finding.status not in EVIDENCED:
         return False
-    if settings.issues_only and finding.status != Status.ISSUE:
+    if settings.issues_only and finding.status not in SEVERITIES:
         return False
     fid = finding.finding_id.upper()
     if settings.only:
@@ -197,7 +205,7 @@ def slug(text: str) -> str:
 def plan(parsed: list[ParseResult], settings: Settings) -> Plan:
     result = Plan()
     groups: dict[tuple, Capture] = {}
-    hosts: dict[str, int] = {}
+    hosts: dict[tuple[str, str], int] = {}  # (prefix, title): IDs are numbered per report
     for parse in parsed:
         for target in parse.targets:
             if target.skipped_reason:
@@ -207,8 +215,9 @@ def plan(parsed: list[ParseResult], settings: Settings) -> Plan:
                     result.ignored += 1
                     continue
                 if finding.tool == "portgoblin" and settings.max_hosts is not None:
-                    hosts[finding.finding_id] = hosts.get(finding.finding_id, 0) + 1
-                    if hosts[finding.finding_id] > settings.max_hosts:
+                    key = (finding.prefix, finding.title)
+                    hosts[key] = hosts.get(key, 0) + 1
+                    if hosts[key] > settings.max_hosts:
                         reason = f"over --max-hosts {settings.max_hosts}"
                         result.outcomes.append(Outcome(finding, target, Result.SKIPPED, reason))
                         continue
@@ -624,7 +633,7 @@ class Executor:
             if box.required and not matched:
                 raise NotFound(f"not in the response: {fill(box.label, values)}")
         if rule.verify:
-            reason = rule.verify(every)
+            reason = rule.verify(every, values)
             if reason:
                 raise NotFound(reason)
         if rule.need_any and not any(line.boxes for line in every):

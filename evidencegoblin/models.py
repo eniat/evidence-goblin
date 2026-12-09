@@ -9,6 +9,13 @@ from urllib.parse import urlsplit
 
 
 class Status(str, Enum):
+    """The Goblins' levels, worst first. ISSUE is kept for output saved before the severities."""
+
+    CRITICAL = "critical"
+    HIGH = "high"
+    MEDIUM = "medium"
+    LOW = "low"
+    INFO = "info"
     ISSUE = "issue"
     MANUAL_CHECK = "manual_check"
     OBSERVATION = "observation"
@@ -20,7 +27,9 @@ class Status(str, Enum):
         return self.value.replace("_", " ").upper()
 
 
-EVIDENCED = (Status.ISSUE, Status.MANUAL_CHECK, Status.OBSERVATION)
+# Reportable levels (--issues-only), as ProbeGoblin and PortGoblin define them, plus old ISSUE.
+SEVERITIES = (Status.CRITICAL, Status.HIGH, Status.MEDIUM, Status.LOW, Status.INFO, Status.ISSUE)
+EVIDENCED = (*SEVERITIES, Status.MANUAL_CHECK, Status.OBSERVATION)
 
 
 @dataclass
@@ -29,6 +38,7 @@ class Field:
 
     lines: list[str] = field(default_factory=list)
     text: str = ""
+    cut: bool = False  # PortGoblin cut it ("(+N more, --verbose shows all)") inside these lines
 
 
 @dataclass

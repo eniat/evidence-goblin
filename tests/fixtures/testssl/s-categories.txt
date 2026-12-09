@@ -1,0 +1,23 @@
+
+ Start 2026-11-28 16:24:09        -->> 192.0.2.10:443 (app.example.com) <<--
+
+ A record via:           supplied IP "192.0.2.10"
+ rDNS (192.0.2.10):        --
+ Service detected:       HTTP
+
+ Testing cipher categories 
+
+ NULL ciphers (no encryption)                      not offered (OK)
+ Anonymous NULL Ciphers (no authentication)        not offered (OK)
+ Export ciphers (w/o ADH+NULL)                     offered (NOT ok)
+ LOW: 64 Bit + DES, RC[2,4], MD5 (w/o export)      offered (NOT ok)
+ Triple DES Ciphers / IDEA                         offered
+ Obsoleted CBC ciphers (AES, ARIA etc.)            offered
+ Strong encryption (AEAD ciphers) with no FS       offered (OK)
+ Forward Secrecy strong encryption (AEAD ciphers)  offered (OK)
+
+
+
+ Done 2026-11-28 16:24:14 [   7s] -->> 192.0.2.10:443 (app.example.com) <<--
+
+

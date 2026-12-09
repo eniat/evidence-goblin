@@ -220,3 +220,100 @@ def test_result_that_says_not_vulnerable_fails_the_finding(tmp_path):
     assert outcomes[0].result == Result.FAILED
     assert "192.0.2.10: no longer reported: LUCKY13" in outcomes[0].reason
     assert not plan_.captures[0].path.exists()
+
+
+# Severities: "Weaker ciphers offered" (categories and ciphers in one finding) and wildcards
+
+WEAKER = (
+    "MEDIUM (testssl MEDIUM) Triple DES and IDEA ciphers: offered\n"
+    "LOW (testssl LOW) Obsoleted ciphers (CBC, no AEAD): offered\n"
+    "LOW (testssl LOW) ECDHE-RSA-AES128-SHA: x1301 ECDHE-RSA-AES128-SHA ECDH 253 AES 128\n"
+    "LOW (testssl LOW) RC4-SHA: x05 RC4-SHA RSA RC4 128"
+)
+
+
+def both() -> str:
+    """testssl -s -E in one run prints the categories, then the cipher list."""
+    return load_testssl("s-categories") + "\n" + load_testssl("E")
+
+
+def test_weaker_ciphers_runs_s_and_e_once_and_boxes_every_listed_line(tmp_path):
+    target = make_target()
+    finding = make_finding("TLS-001", "Weaker ciphers offered", observed=WEAKER)
+    finding.status = Status.MEDIUM
+    target.findings = [finding]
+    settings = fast_settings(tmp_path)
+    plan_ = plan([ParseResult("probegoblin", [target])], settings)
+    capture = plan_.captures[0]
+    assert capture.values["flags"] == ("-s", "-E")
+    runner = FakeRunner({"192.0.2.10": both()})
+    produced = Executor(settings, runner).run(capture)
+    assert produced.missing == {} and produced.files[0].exists()
+    assert len(runner.calls) == 1 and runner.calls[0][6:8] == ["-s", "-E"]
+
+
+def test_weaker_ciphers_boxes(tmp_path):
+    target = make_target()
+    target.findings = [make_finding("TLS-001", "Weaker ciphers offered", observed=WEAKER)]
+    settings = fast_settings(tmp_path)
+    capture = plan([ParseResult("probegoblin", [target])], settings).captures[0]
+    executor = Executor(settings, FakeRunner({}))
+    output = executor._output(capture, both().splitlines())
+    executor.check(capture, [(output[0], output)])
+    categories = [line.text.strip() for line in output if line.boxes and "offered" in line.text]
+    assert categories == [
+        "Triple DES Ciphers / IDEA                         offered",
+        "Obsoleted CBC ciphers (AES, ARIA etc.)            offered",
+    ]
+    assert any(" RC4-SHA " in line.text for line in output if line.boxes)
+    assert any(
+        line.text[s:e] == "CBC"
+        for line in output
+        if " ECDHE-RSA-AES128-SHA " in line.text
+        for s, e in line.boxes
+    )
+
+
+def test_weaker_ciphers_category_now_not_offered_is_not_boxed(tmp_path):
+    target = make_target()
+    target.findings = [
+        make_finding(
+            "TLS-001",
+            "Weaker ciphers offered",
+            observed="HIGH (testssl HIGH) NULL ciphers (no encryption): offered",
+        )
+    ]
+    settings = fast_settings(tmp_path)
+    capture = plan([ParseResult("probegoblin", [target])], settings).captures[0]
+    assert capture.values["flags"] == ("-s",)
+    executor = Executor(settings, FakeRunner({}))
+    with pytest.raises(engine.CaptureFailed):
+        output = executor._output(capture, load_testssl("s-categories").splitlines())
+        executor.check(capture, [(output[0], output)])
+
+
+def test_wildcard_certificate_boxes_the_names(tmp_path):
+    target = make_target()
+    finding = make_finding(
+        "TLS-002", "Wildcard certificate in use", observed="Certificate names *.example.com"
+    )
+    finding.status = Status.INFO
+    target.findings = [finding]
+    settings = fast_settings(tmp_path)
+    capture = plan([ParseResult("probegoblin", [target])], settings).captures[0]
+    assert capture.values["items"] == ["*.example.com"]
+    executor = Executor(settings, FakeRunner({}))
+    output = executor._output(capture, load_testssl("S").splitlines())
+    executor.check(capture, [(output[0], output)])
+    assert [(line.text.split()[0], line.text[s:e]) for line in output for s, e in line.boxes] == [
+        ("Common", "*.example.com"),
+        ("subjectAltName", "*.example.com"),
+    ]
+
+
+def test_tls_titles_with_plain_names_map_to_their_flag():
+    assert check_for(id_for_title("Vulnerabilities: Heartbleed"))[0] == ("-H",)
+    assert check_for(id_for_title("Ciphers: Triple DES and IDEA ciphers"))[0] == ("-s",)
+    assert check_for(id_for_title("Certificate: Common name"))[0] == ("-S",)
+    assert check_for(id_for_title("Ciphers: Server picks the cipher (tls1_2)"))[0] == ("-P",)
+    assert id_for_title("Vulnerabilities: BEAST CBC ciphers (TLS1)") == "BEAST_CBC_TLS1"

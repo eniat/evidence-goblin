@@ -4,12 +4,15 @@ from __future__ import annotations
 
 import pytest
 
+from evidencegoblin.engine import plan
+from evidencegoblin.models import ParseResult, Status, Target
 from evidencegoblin.rules import find_rule
-from tests.conftest import make_finding
+from tests.conftest import fast_settings, make_finding
 
 CATALOGUE = {
     "HDR": [
         "Content-Security-Policy not enforced",
+        "Content-Security-Policy weaknesses",
         "CSP does not restrict scripts",
         "CSP allows inline scripts",
         "CSP allows scripts from any host or scheme",
@@ -23,6 +26,7 @@ CATALOGUE = {
         "Multiple enforced CSP policies",
         "HSTS sent over plain HTTP",
         "Strict-Transport-Security not set",
+        "Strict-Transport-Security weaknesses",
         "Multiple HSTS headers",
         "HSTS header is invalid",
         "HSTS max-age is 0",
@@ -65,6 +69,10 @@ CATALOGUE = {
         "No Cache-Control on sensitive page",
         "Sensitive page without no-store",
         "Inconsistent caching policy across sensitive pages",
+        "Landing page cacheable by shared caches",
+        "Landing page cacheable for a long time",
+        "No Cache-Control on landing page",
+        "Landing page without no-store",
         "Caching on static resources (for comparison)",
         "Same response with and without the supplied session",
         "Caching differs between authenticated and anonymous responses",
@@ -192,9 +200,19 @@ CATALOGUE = {
         "Forward secrecy",
         "Secure renegotiation",
         "TLS compression (CRIME)",
-        "Weaker cipher offered: DES-CBC3-SHA",
+        "Weaker ciphers offered",
+        "Wildcard certificate in use",
         "Vulnerabilities: ROBOT",
-        "Ciphers: cipherlist_NULL",
+        "Vulnerabilities: Heartbleed",
+        "Vulnerabilities: POODLE (SSLv3)",
+        "Vulnerabilities: BEAST CBC ciphers (TLS1)",
+        "Ciphers: NULL ciphers (no encryption)",
+        "Ciphers: Server picks the cipher",
+        "Ciphers: Server picks the cipher (tls1_2)",
+        "Certificate: Common name",
+        "Certificate: cert_keySize <hostCert#2>",
+        "Forward secrecy: ECDHE curves",
+        "Protocols: TLS 1.0",
         "Protocols: NPN",
     ],
     "WAF": [
@@ -204,7 +222,7 @@ CATALOGUE = {
     ],
     "TEC": [
         "X-Debug-Token header present",
-        "X-Runtime header discloses server processing time",
+        "Timing headers disclose server processing time",
         "Version disclosed in Server header",
         "X-Powered-By header names the application framework or language",
         "nginx 1.18.0: 3 CVEs by version (unconfirmed)",
@@ -212,9 +230,48 @@ CATALOGUE = {
         "Favicon hash",
     ],
 }
-CASES = [(prefix, title) for prefix, titles in CATALOGUE.items() for title in titles]
+# Titles in output saved before the severities (still read, still mapped).
+OLDER = {
+    "TLS": ["Weaker cipher offered: DES-CBC3-SHA", "Ciphers: cipherlist_NULL"],
+    "TEC": ["X-Runtime header discloses server processing time"],
+}
+# Statuses that never get an image, so their titles need no rule.
+NO_IMAGE = {"CCH": ["Caching of landing page"], "JS": ["Some JavaScript files not scanned"]}
+CASES = [
+    (prefix, title)
+    for catalogue in (CATALOGUE, OLDER)
+    for prefix, titles in catalogue.items()
+    for title in titles
+]
 
 
 @pytest.mark.parametrize(("prefix", "title"), CASES)
 def test_every_probegoblin_title_has_a_rule(prefix, title):
     assert find_rule(make_finding(f"{prefix}-001", title)) is not None, title
+
+
+@pytest.mark.parametrize(
+    ("prefix", "title", "status"),
+    [
+        ("CCH", NO_IMAGE["CCH"][0], Status.OK),
+        ("JS", NO_IMAGE["JS"][0], Status.NOT_ASSESSED),
+    ],
+)
+def test_ok_and_not_assessed_titles_get_no_image(tmp_path, prefix, title, status):
+    finding = make_finding(f"{prefix}-001", title)
+    finding.status = status
+    target = Target(url="https://app.example.com/", host="app.example.com", ips=["192.0.2.10"])
+    target.findings = [finding]
+    result = ParseResult(tool="probegoblin", targets=[target])
+    settings = fast_settings(tmp_path)
+    work = plan([result], settings)
+    assert work.captures == [] and work.outcomes == []
+
+
+def test_names_map_to_testssl_ids():
+    from evidencegoblin.rules.tls import NAMES, id_for_name
+
+    assert all(id_for_name(name) == testssl_id for name, testssl_id in NAMES.items())
+    assert id_for_name("Server picks the cipher (tls1_2)") == "cipher_order-tls1_2"
+    assert id_for_name("BEAST CBC ciphers (TLS1)") == "BEAST_CBC_TLS1"
+    assert id_for_name("Key size <hostCert#2>") == "cert_keySize"

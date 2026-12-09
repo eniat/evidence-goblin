@@ -6,9 +6,26 @@ PortGoblin 0.1.0 | Knocking on every door
 │ Live     3 hosts | 9 TCP open | 1 UDP open | 4 UDP open|filtered                                                     │
 ╰──────────────────────────────────────────────────────────────────────────────────────────────────────────────────────╯
 
-Quick wins   5 issues | 1 manual check
+Quick wins   2 high | 4 medium | 3 low | 1 manual check
 
-  ISSUE  SMB-001  SMB signing not required (2 hosts)
+   HIGH   SMB-003  SMB null session share listing (1 host)
+    Hosts          192.0.2.5:445                                                        
+    Observed       192.0.2.5:445: public (READ), finance (no access), IPC$ (no access)  
+    Why            Reason it matters.                                                   
+    Reproduce      netexec smb 192.0.2.5 -u '' -p '' --shares                           
+
+   HIGH   TLS-002  Weak TLS cipher suites offered (1 host)
+    Hosts          192.0.2.5:443                                                                                        
+    Observed       192.0.2.5:443: 1. HIGH RC4 cipher suites offered: TLS_RSA_WITH_RC4_128_SHA (nmap: Broken cipher RC4  
+                   is deprecated by RFC 7465)                                                                           
+                   192.0.2.5:443: 2. MEDIUM 64-bit block cipher suites offered: TLS_RSA_WITH_3DES_EDE_CBC_SHA (nmap:    
+                   64-bit block cipher 3DES vulnerable to SWEET32 attack)                                               
+    Why            1. RC4 is broken.                                                                                    
+                   2. SWEET32.                                                                                          
+                   Rating: nmap least strength C, raised here as HIGH.                                                  
+    Reproduce      nmap -Pn -sV --script ssl-enum-ciphers -p 443 192.0.2.5                                              
+
+   MEDIUM   SMB-001  SMB signing not required (2 hosts)
     Hosts          192.0.2.5:445, 192.0.2.6:445                                                                         
     Observed       192.0.2.5:445: SMBv2+: Message signing enabled but not required                                      
                    192.0.2.6:445: SMBv2+: Message signing enabled but not required                                      
@@ -18,40 +35,57 @@ Quick wins   5 issues | 1 manual check
     Reproduce      nmap -Pn -sV --script smb2-security-mode -p 445 192.0.2.5                                            
                    netexec smb 192.0.2.5  (shows signing:False)                                                         
 
-  ISSUE  SMB-003  SMB null session share listing (1 host)
-    Hosts          192.0.2.5:445                                                        
-    Observed       192.0.2.5:445: public (READ), finance (no access), IPC$ (no access)  
-    Why            Reason it matters.                                                   
-    Reproduce      netexec smb 192.0.2.5 -u '' -p '' --shares                           
-
-  ISSUE  SSH-001  Weak SSH algorithms offered (1 host)
-    Hosts          192.0.2.7:22                                                                                         
-    Observed       192.0.2.7:22: diffie-hellman-group1-sha1 (1024-bit group with SHA-1 (RFC 9142)), aes128-cbc (CBC     
-                   mode), hmac-md5 (MD5)                                                                                
+   MEDIUM   SMB-002  SMB signing weaknesses (1 host)
+    Hosts          192.0.2.9:445                                                                                        
+    Observed       192.0.2.9:445: 1. MEDIUM SMB signing not required: SMBv2+: Message signing enabled but not required  
+                   192.0.2.9:445: 2. MEDIUM SMBv1 signing not required: SMBv1: message_signing supported (not           
+                   required)                                                                                            
     Why            Reason it matters.                                                                                   
-    Reproduce      nmap -Pn -sV --script ssh2-enum-algos -p 22 192.0.2.7                                                
+    Reproduce      nmap -Pn -sV --script smb2-security-mode,smb-security-mode -p 445 192.0.2.9                          
 
-  ISSUE  SNMP-001  SNMP community public readable (1 host)
-    Hosts          192.0.2.6:161                                                                                       
-    Observed       192.0.2.6:161: sysDescr Linux printer 4.19.0                                                        
-    Why            Reason it matters.                                                                                  
-    Reproduce      sudo nmap -Pn -sV -sU --script snmp-sysdescr --script-args 'snmpcommunity=public' -p 161 192.0.2.6  
+   MEDIUM   SSH-001  Weak SSH algorithms offered (1 host)
+    Hosts          192.0.2.7:22                                                                                 
+    Observed       192.0.2.7:22: 1. MEDIUM SSH 1024-bit group key exchange offered: diffie-hellman-group1-sha1  
+                   192.0.2.7:22: 2. LOW SSH CBC mode ciphers offered: aes128-cbc                                
+                   192.0.2.7:22: 3. LOW SSH MD5 MACs offered: hmac-md5                                          
+    Why            1. A 1024-bit group is below current minimums.                                               
+                   2. CBC mode.                                                                                 
+                   3. MD5 is broken.                                                                            
+    Reproduce      nmap -Pn -sV --script ssh2-enum-algos -p 22 192.0.2.7                                        
 
-  ISSUE  TLS-001  Legacy SSL or TLS protocol offered (7 hosts)
+   MEDIUM   TLS-001  Legacy SSL or TLS protocols offered (7 hosts)
     Hosts          192.0.2.5:443, 192.0.2.6:443, 192.0.2.7:443, 192.0.2.8:443, 192.0.2.9:443, 192.0.2.10:443,           
                    192.0.2.11:443                                                                                       
-    Observed       192.0.2.5:443: TLSv1.0, TLSv1.1                                                                      
-                   192.0.2.6:443: TLSv1.0, TLSv1.1                                                                      
-                   192.0.2.7:443: TLSv1.0, TLSv1.1                                                                      
-                   192.0.2.8:443: TLSv1.0, TLSv1.1                                                                      
-                   192.0.2.9:443: TLSv1.0, TLSv1.1                                                                      
-                   (+2 more, --verbose shows all)                                                                       
+    Observed       192.0.2.5:443: 1. MEDIUM TLS 1.0 offered: TLSv1.0 accepted                                           
+                   192.0.2.5:443: 2. LOW TLS 1.1 offered: TLSv1.1 accepted                                              
+                   192.0.2.6:443: 1. MEDIUM TLS 1.0 offered: TLSv1.0 accepted                                           
+                   192.0.2.6:443: 2. LOW TLS 1.1 offered: TLSv1.1 accepted                                              
+                   192.0.2.7:443: 1. MEDIUM TLS 1.0 offered: TLSv1.0 accepted                                           
+                   (+9 more, --verbose shows all)                                                                       
     Why            Reason it matters.                                                                                   
     Fix            Offer TLS 1.2 and 1.3 only.                                                                          
     Reproduce      nmap -Pn -sV --script ssl-enum-ciphers -p 443 192.0.2.5                                              
                    nmap -Pn -sV --script ssl-enum-ciphers -p 443 192.0.2.6                                              
 
-  CHECK  VER-001  OpenSSH 7.2p2: KEV-listed CVE and Metasploit module (1 host)
+   LOW   SSH-002  SSH RSA SHA-1 host key signature offered (1 host)
+    Hosts          192.0.2.12:22                                           
+    Observed       192.0.2.12:22: ssh-rsa                                  
+    Why            Reason it matters.                                      
+    Reproduce      nmap -Pn -sV --script ssh2-enum-algos -p 22 192.0.2.12  
+
+   LOW   SNMP-001  SNMP community public readable (1 host)
+    Hosts          192.0.2.6:161                                                                                       
+    Observed       192.0.2.6:161: sysDescr Linux printer 4.19.0                                                        
+    Why            Reason it matters.                                                                                  
+    Reproduce      sudo nmap -Pn -sV -sU --script snmp-sysdescr --script-args 'snmpcommunity=public' -p 161 192.0.2.6  
+
+   LOW   TLS-003  TLS certificate signed with SHA-1 (1 host)
+    Hosts          192.0.2.6:443                                    
+    Observed       192.0.2.6:443: signature sha1WithRSAEncryption   
+    Why            Reason it matters.                               
+    Reproduce      nmap -Pn -sV --script ssl-cert -p 443 192.0.2.6  
+
+   MANUAL CHECK   VER-001  OpenSSH 7.2p2: KEV-listed CVE and Metasploit module (1 host)
     Hosts          192.0.2.7:22                                            
     Observed       192.0.2.7:22: OpenSSH 7.2p2                             
                      CVE-2016-6210 CVSS 5.9                                
@@ -63,7 +97,7 @@ Quick wins   5 issues | 1 manual check
 
 Observations   1
 
-  NOTE  RDP-002  RDP discloses host and domain names (1 host)
+   OBSERVATION   RDP-002  RDP discloses host and domain names (1 host)
     Hosts          192.0.2.8:3389                                                                                       
     Observed       192.0.2.8:3389: NetBIOS_Domain_Name=CORP, NetBIOS_Computer_Name=WS01,                                
                    DNS_Domain_Name=corp.example.com, DNS_Computer_Name=ws01.corp.example.com,                           
@@ -79,3 +113,5 @@ Hosts
                                                       
 Passed checks
 FTP-001 Anonymous FTP login allowed  1 host  
+Not assessed
+VER-002 Version lookup (1 host)  searchsploit not installed  

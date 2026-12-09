@@ -18,7 +18,9 @@ PROBE_BANNER = re.compile(r"\bProbeGoblin \d+\.\d+\.\d+\S* \| ")
 PORT_BANNER = re.compile(r"\bPortGoblin \d+\.\d+\.\d+\S* \| ")
 
 MODULE = re.compile(r"^([A-Za-z]+Goblin)(?: {3}(.*?))? ─{3,}$")
-STATUS = re.compile(r"^ {3}(ISSUE|MANUAL CHECK|OBSERVATION|NOT ASSESSED|OK) {3}(\S+) {2}(\S.*)$")
+# Status labels as printed. ISSUE only appears in output saved before the severity levels.
+LABEL = "CRITICAL|HIGH|MEDIUM|LOW|INFO|MANUAL CHECK|OBSERVATION|NOT ASSESSED|OK|ISSUE"
+STATUS = re.compile(rf"^ {{3}}({LABEL}) {{3}}(\S+) {{2}}(\S.*)$")
 FINDING_ID = re.compile(r"^[A-Z]{2,5}-\d{3}$")
 LABELS = ("URL", "Observed", "Expected", "Why", "Fix", "Reproduce", "Manual", "Ref")
 VALUE_COLUMN = 16  # 4 spaces of padding, a 10 character label column, 2 spaces
@@ -103,7 +105,7 @@ class _ProbeParser:
                 self.module = module.group(1)
                 index += 1
                 continue
-            if STATUS.match(line) or re.match(r"^ {3}(ISSUE|MANUAL CHECK|OBSERVATION) ", line):
+            if STATUS.match(line) or re.match(rf"^ {{3}}({LABEL}) ", line):
                 index = self._finding(index)
                 continue
             index += 1
@@ -257,10 +259,16 @@ class _ProbeParser:
 
 # PortGoblin
 
-PORT_HEAD = re.compile(r"^  (ISSUE|CHECK|NOTE)  ([A-Z0-9]+-\d{3})  (.+)$")
+# Current saves pad the label like ProbeGoblin (3 spaces each side); older ones used 2 spaces
+# and the labels ISSUE, CHECK and NOTE.
+PORT_HEAD = re.compile(rf"^ {{2,3}}({LABEL}|CHECK|NOTE) {{2,3}}([A-Z0-9]+-\d{{3}})  (.+)$")
 HOST_COUNT = re.compile(r"^(.*) \((\d+ hosts?(?:, \d+ services?)?)\)$")
 PORT_LABELS = ("Hosts", "Observed", "Why", "Fix", "Reproduce", "Manual", "References")
-PORT_STATUS = {"ISSUE": Status.ISSUE, "CHECK": Status.MANUAL_CHECK, "NOTE": Status.OBSERVATION}
+PORT_STATUS = {
+    **STATUS_BY_LABEL,
+    "CHECK": Status.MANUAL_CHECK,
+    "NOTE": Status.OBSERVATION,
+}
 PORT_WIDTH = 120  # PortGoblin always saves at 120 columns
 NEW_COMMAND = (
     "nmap ",
@@ -280,19 +288,22 @@ NEW_COMMAND = (
 HOST_PREFIX = re.compile(r"^\[?[0-9A-Za-z:.%-]+\]?:\d+(?:/udp)?: ")
 
 
-def _own_lines(observed: list[str], entry: str) -> list[str]:
-    """This host's Observed line plus the lines that continue it; never another host's."""
+def _own_lines(observed: list[str], entry: str) -> tuple[list[str], bool]:
+    """This host's Observed lines plus the lines that continue them; never another host's.
+    Also whether PortGoblin's cut came while this host's lines were printing (so a group's
+    numbered lines may be missing some of its problems)."""
     prefix = entry.removesuffix("/udp")
     own: list[str] = []
-    taking = False
+    taking = cut = False
     for line in observed:
         if HOST_PREFIX.match(line):
             taking = line.startswith(prefix + ":") or line.startswith(entry + ":")
         elif line.startswith("(+") and line.endswith("--verbose shows all)"):
+            cut = cut or taking
             taking = False
         if taking:
             own.append(line)
-    return own
+    return own, cut
 
 
 HOST_ENTRY = re.compile(r"^(\[?[0-9A-Za-z:.%-]+?\]?):(\d+)(/udp)?$")
@@ -379,7 +390,7 @@ class _PortParser:
                 target = Target(url=address, host=address, ips=[address], source=self.source)
                 target.line = start + 1
                 self.targets[address] = target
-            lines = _own_lines(observed, entry)
+            lines, cut = _own_lines(observed, entry)
             target.findings.append(
                 Finding(
                     tool="portgoblin",
@@ -389,7 +400,7 @@ class _PortParser:
                     status=PORT_STATUS[status],
                     line=start + 1,
                     url=url,
-                    observed=Field(lines, " ".join(lines)),
+                    observed=Field(lines, " ".join(lines), cut),
                     why=_join(*values.get("Why", ([], [])), PORT_WIDTH, column or 0),
                     fix=_join(*values.get("Fix", ([], [])), PORT_WIDTH, column or 0),
                     reproduce=reproduce,

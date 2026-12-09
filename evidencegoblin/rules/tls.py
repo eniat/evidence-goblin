@@ -119,11 +119,73 @@ CIPHER_KEEP = (
 )
 
 
+# ProbeGoblin's plain names for testssl ids (probegoblin/modules/tls.py LABELS). Titles read
+# "<Group>: <name>", or "<Group>: <id>" for ids without a name and in output saved before them.
+NAMES = {
+    "TLS 1.0": "TLS1",
+    "TLS 1.1": "TLS1_1",
+    "TLS 1.2": "TLS1_2",
+    "TLS 1.3": "TLS1_3",
+    "NULL ciphers (no encryption)": "cipherlist_NULL",
+    "Anonymous ciphers (no authentication)": "cipherlist_aNULL",
+    "Export ciphers": "cipherlist_EXPORT",
+    "Low strength ciphers (64 bit, DES)": "cipherlist_LOW",
+    "Triple DES and IDEA ciphers": "cipherlist_3DES_IDEA",
+    "Obsoleted ciphers (CBC, no AEAD)": "cipherlist_OBSOLETED",
+    "Average strength ciphers": "cipherlist_AVERAGE",
+    "Strong ciphers without forward secrecy": "cipherlist_STRONG_NOFS",
+    "Strong ciphers with forward secrecy": "cipherlist_STRONG_FS",
+    "Server picks the cipher": "cipher_order",
+    "Forward secrecy": "FS",
+    "ECDHE curves": "FS_ECDHE_curves",
+    "DH groups": "DH_groups",
+    "Chain of trust": "cert_chain_of_trust",
+    "Matches hostname": "cert_trust",
+    "Common name": "cert_commonName",
+    "Subject alternative names": "cert_subjectAltName",
+    "Wildcard certificate": "cert_wildcard",
+    "Expiry": "cert_expirationStatus",
+    "Valid until": "cert_notAfter",
+    "Signature algorithm": "cert_signatureAlgorithm",
+    "Key size": "cert_keySize",
+    "Revocation (CRL or OCSP)": "cert_revocation",
+    "Lifetime": "cert_extlifeSpan",
+    "OCSP stapling": "OCSP_stapling",
+    "Certificate transparency": "certificate_transparency",
+    "Chain order problem": "certs_list_ordering_problem",
+    "Intermediate OCSP": "intermediate_cert_badOCSP",
+    "Secure renegotiation": "secure_renego",
+    "Client-initiated renegotiation": "secure_client_renego",
+    "CRIME (TLS compression)": "CRIME_TLS",
+    "Heartbleed": "heartbleed",
+    "CCS injection": "CCS",
+    "Ticketbleed": "ticketbleed",
+    "Opossum": "opossum",
+    "POODLE (SSLv3)": "POODLE_SSL",
+    "Downgrade protection (SCSV)": "fallback_SCSV",
+    "LOGJAM common primes": "LOGJAM-common_primes",
+    "Winshock": "winshock",
+}
+
+
+def id_for_name(name: str) -> str:
+    """testssl id for a plain name, a cipher-order or BEAST CBC label, or an id as it is.
+    A second certificate's id keeps testssl's " <hostCert#2>", so it has no plain name."""
+    name = name.split(" <", 1)[0]
+    if name in NAMES:
+        return NAMES[name]
+    if match := re.fullmatch(r"Server picks the cipher \((\S+)\)", name):
+        return f"cipher_order-{match.group(1)}"
+    if match := re.fullmatch(r"BEAST CBC ciphers \((\S+)\)", name):
+        return f"BEAST_CBC_{match.group(1)}"
+    return name
+
+
 def testssl_id(title: str) -> str | None:
     if title in FIXED_TITLES:
         return FIXED_TITLES[title]
     match = re.fullmatch(rf"(?:{GROUPS}): (.+)", title)
-    return match.group(1) if match else None
+    return id_for_name(match.group(1)) if match else None
 
 
 def check_for(item: str) -> tuple[tuple[str, ...], str] | None:
@@ -153,15 +215,88 @@ def _values(finding: Finding, _target: Target) -> dict:
     }
 
 
+CIPHER_LINE = re.compile(r"(?:CRITICAL|HIGH|MEDIUM|LOW|INFO) \(testssl [A-Z]+\) (.+?): ")
+
+
+def cipher_row(name: str) -> str:
+    """The -E row naming this OpenSSL cipher; group 1 is "CBC" in its IANA name, if any."""
+    return rf"^(?=.*\s{re.escape(name)}(?:\s|$))(?:.*?_(CBC)_)?"
+
+
+def _weaker_values(finding: Finding, _target: Target) -> dict:
+    """One item per Observed line: a cipher category (-s line) or a cipher (-E row)."""
+    items, flags = [], []
+    for name in dict.fromkeys(CIPHER_LINE.findall(finding.observed.text)):
+        item = id_for_name(name)
+        found = check_for(item) if item.startswith("cipherlist_") else None
+        if found:
+            # The category's -s line, only while testssl still says it is offered.
+            items.append(rf"^(?=.*(?<!not )\boffered\b)((?:{found[1]}).*)$")
+            flags.append("-s")
+        else:
+            items.append(cipher_row(name))
+            flags.append("-E")
+    if not items:
+        raise Unsupported(Result.FAILED, "no ciphers listed in Observed")
+    order = tuple(f for f in ("-s", "-E") if f in flags)
+    return {"items": items, "flags": order, "seconds": sum(SECONDS.get(f, 40) for f in order)}
+
+
+def _wildcard_values(finding: Finding, _target: Target) -> dict:
+    names = re.findall(r"\*\.[A-Za-z0-9.-]+[A-Za-z0-9]", finding.observed.text)
+    if not names:
+        raise Unsupported(Result.FAILED, "no wildcard names in Observed")
+    return {"items": list(dict.fromkeys(names)), "flags": ("-S",), "seconds": SECONDS["-S"]}
+
+
 def _cipher_values(finding: Finding, _target: Target) -> dict:
     name = finding.title.split(": ", 1)[1].strip()
-    escaped = re.escape(name)
-    # The row naming this OpenSSL cipher; box "CBC" in its IANA name, else the whole row.
-    label = rf"^(?=.*\s{escaped}(?:\s|$))(?:.*?_(CBC)_)?"
-    return {"cipher": name, "label": label, "flags": ("-E",), "seconds": SECONDS["-E"]}
+    return {"cipher": name, "label": cipher_row(name), "flags": ("-E",), "seconds": SECONDS["-E"]}
 
 
 RULES = [
+    Rule(
+        "TLS",
+        "Weaker ciphers offered",
+        "testssl -s and/or -E per IP; box each listed category line, and CBC in each listed "
+        "cipher's IANA name (else its row)",
+        runner="testssl",
+        tools=("testssl",),
+        http=False,
+        values=_weaker_values,
+        boxes=(
+            Box(
+                "<<item>>",
+                "listed cipher or category",
+                whole_line=False,
+                raw=True,
+                each="items",
+                line_fallback=True,
+            ),
+        ),
+        keep=CIPHER_KEEP,
+        group="tls ciphers <<target>>",
+        group_title="weaker ciphers offered",
+    ),
+    Rule(
+        "TLS",
+        "Wildcard certificate in use",
+        "testssl -S per IP; box each wildcard name in the Common Name and SAN lines",
+        runner="testssl",
+        tools=("testssl",),
+        http=False,
+        values=_wildcard_values,
+        boxes=(
+            Box(
+                r"^\s*(?:Common Name \(CN\)|subjectAltName \(SAN\))\s.*?(<<item>>)(?![\w.-])",
+                "wildcard name",
+                whole_line=False,
+                each="items",
+            ),
+        ),
+        group="tls wildcard <<target>>",
+        group_title="wildcard certificate",
+    ),
     Rule(
         "TLS",
         r"Weaker cipher offered: (?P<cipher_name>\S+)",

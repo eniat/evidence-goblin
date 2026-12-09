@@ -1,4 +1,8 @@
-"""CacheGoblin: caching headers on sensitive pages and API responses."""
+"""CacheGoblin: caching headers on sensitive pages and API responses.
+
+With no login, account, password reset or API page, ProbeGoblin checks the landing page
+instead; those findings differ only in title and share the sensitive-page rules.
+"""
 
 from __future__ import annotations
 
@@ -25,7 +29,7 @@ def _listed_urls(finding: Finding, _target: Target) -> dict:
 RULES = [
     Rule(
         "CCH",
-        "No Cache-Control on sensitive page",
+        "No Cache-Control on (?:sensitive|landing) page",
         "curl the page; box the URL (no Cache-Control) and any Pragma or Expires line",
         command=HEADERS,
         boxes=(Box(r"(?i)^(?:pragma|expires):", "Pragma or Expires", required=False),),
@@ -35,9 +39,11 @@ RULES = [
     ),
     Rule(
         "CCH",
-        r"Conflicting Cache-Control directives|Sensitive page cacheable by shared caches|"
-        r"Sensitive page cacheable for a long time|no-cache used without no-store|"
-        r"Only Pragma: no-cache set|Sensitive page without no-store",
+        r"Conflicting Cache-Control directives|no-cache used without no-store|"
+        r"Only Pragma: no-cache set|"
+        r"(?:Sensitive|Landing) page cacheable by shared caches|"
+        r"(?:Sensitive|Landing) page cacheable for a long time|"
+        r"(?:Sensitive|Landing) page without no-store",
         "curl the page; box the caching header lines",
         command=HEADERS,
         boxes=(Box(CACHE_HEADERS, "caching headers"),),

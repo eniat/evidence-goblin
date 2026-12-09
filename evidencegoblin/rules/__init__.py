@@ -103,9 +103,9 @@ class Rule:
     need_any: bool = False  # optional boxes, but at least one of them must match
     root: bool = False  # needs root (nmap UDP scans)
     merge_stderr: bool = False  # show stderr after stdout (drawn as 2>&1)
-    # Checks the output still shows the problem (and may drop boxes that do not prove it);
-    # returns why not, which fails the capture.
-    verify: Callable[[list], str | None] | None = None
+    # Called with the output lines and the rule's values: checks the output still shows the
+    # problem, and may add or drop boxes; returns why not, which fails the capture.
+    verify: Callable[[list, dict], str | None] | None = None
     keep: tuple[str, ...] = ()  # output lines always kept when trimming (headings)
     seconds: float = 0  # rough run time per IP, for testssl estimates
 

@@ -20,7 +20,7 @@ from evidencegoblin.browser import chromium_path
 from evidencegoblin.capture import run_command
 from evidencegoblin.config import Settings
 from evidencegoblin.engine import Capture, Plan, plan, run
-from evidencegoblin.models import Outcome, ParseResult, Result
+from evidencegoblin.models import Outcome, ParseResult, Result, Status
 from evidencegoblin.parser import parse_file
 from evidencegoblin.render import font_path
 from evidencegoblin.rules import MANUAL, SKIP, Rule, all_rules, find_tool
@@ -34,6 +34,17 @@ app = typer.Typer(
 console = Console(highlight=False)
 err = Console(stderr=True, highlight=False)
 
+# The Goblins' own label colours.
+LEVEL_STYLE = {
+    Status.CRITICAL: "bold white on dark_red",
+    Status.HIGH: "bold white on red3",
+    Status.MEDIUM: "bold black on dark_orange",
+    Status.LOW: "bold black on yellow3",
+    Status.INFO: "bold white on dodger_blue3",
+    Status.ISSUE: "bold white on red3",
+    Status.MANUAL_CHECK: "bold black on gold1",
+    Status.OBSERVATION: "bold black on grey70",
+}
 RESULT_STYLE = {
     Result.CAPTURED: "bold green",
     Result.MANUAL: "bold gold1",
@@ -161,7 +172,9 @@ def banner(out: Console | None = None) -> None:
 @app.command()
 def capture(
     files: list[Path] = typer.Argument(..., help="ProbeGoblin or PortGoblin --save output."),
-    issues_only: bool = typer.Option(False, "--issues-only", help="Only ISSUE findings."),
+    issues_only: bool = typer.Option(
+        False, "--issues-only", help="Only CRITICAL to INFO (no MANUAL CHECK or OBSERVATION)."
+    ),
     only: str | None = typer.Option(None, "--only", help="IDs, e.g. HDR-001,host:TLS-005"),
     skip: str | None = typer.Option(None, "--skip", help="Module prefixes or IDs, e.g. WAF,TEC"),
     out: Path = typer.Option(Path("evidence"), "--out", help="Base folder for images."),
@@ -171,7 +184,7 @@ def capture(
     header: list[str] = typer.Option(None, "--header", help="Extra header 'Name: value'."),
     wrap: int = typer.Option(140, "--wrap", min=40, help="Characters before lines wrap."),
     max_hosts: int | None = typer.Option(
-        None, "--max-hosts", min=1, help="PortGoblin: images per finding ID (first N hosts)."
+        None, "--max-hosts", min=1, help="PortGoblin: images per finding (first N hosts)."
     ),
 ) -> None:
     """Capture PoC images for the findings in saved ProbeGoblin or PortGoblin output."""
@@ -306,7 +319,7 @@ def summary(outcomes: list[Outcome], settings: Settings) -> None:
     table = Table(header_style="bold green3", border_style="grey42", title_justify="left")
     if len(hosts) > 1:
         table.add_column("Host", no_wrap=True)
-    for column in ("ID", "Title", "Result", "File"):
+    for column in ("ID", "Level", "Title", "Result", "File"):
         table.add_column(column, overflow="fold")
     ordered = sorted(outcomes, key=lambda o: (o.target.host, o.finding.line))
     for item in ordered:
@@ -314,7 +327,8 @@ def summary(outcomes: list[Outcome], settings: Settings) -> None:
         if item.reason:
             result.append(f": {item.reason}", style="grey70")
         files = "\n".join(_relative(f) for f in [item.file, *item.extra_files] if f) or "-"
-        row = [item.finding.finding_id, item.finding.title, result, files]
+        level = Text(item.finding.status.label, style=LEVEL_STYLE.get(item.finding.status, ""))
+        row = [item.finding.finding_id, level, item.finding.title, result, files]
         if len(hosts) > 1:
             row.insert(0, item.target.host)
         table.add_row(*row)

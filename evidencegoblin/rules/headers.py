@@ -6,6 +6,9 @@ ProbeGoblin judged these on the response after redirects, so the rules follow re
 A policy can come from a header or a <meta> tag. ProbeGoblin marks which with [header] or
 [meta], but rich reads those as markup and drops them from saved output, so CSP rules try
 the header first and fall back to the <meta> tag when no CSP header is there.
+
+Two or more CSP or HSTS problems on one page arrive grouped as "Content-Security-Policy
+weaknesses" or "Strict-Transport-Security weaknesses"; the group's image boxes the whole header.
 """
 
 from __future__ import annotations
@@ -116,7 +119,8 @@ RULES = [
     csp_listed("CSP allowlists hosts with known bypasses"),
     header(
         r"CSP does not restrict scripts|CSP object-src is not 'none'|CSP has no base-uri|"
-        r"CSP has duplicate directives|Multiple enforced CSP policies",
+        r"CSP has duplicate directives|Multiple enforced CSP policies|"
+        r"Content-Security-Policy weaknesses",
         CSP,
         "Content-Security-Policy",
         fallback=META_CSP,
@@ -124,7 +128,8 @@ RULES = [
     header("HSTS sent over plain HTTP", STS, "Strict-Transport-Security"),
     missing("Strict-Transport-Security not set", STS, "Strict-Transport-Security"),
     header(
-        "Multiple HSTS headers|HSTS header is invalid|HSTS without includeSubDomains",
+        "Multiple HSTS headers|HSTS header is invalid|HSTS without includeSubDomains|"
+        "Strict-Transport-Security weaknesses",
         STS,
         "Strict-Transport-Security",
     ),

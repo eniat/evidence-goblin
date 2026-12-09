@@ -42,14 +42,50 @@ def test_target_panels():
 
 def test_every_status_type():
     statuses = {f.status for t in sample().targets for f in t.findings}
-    assert statuses == set(Status)
+    assert statuses == set(Status) - {Status.ISSUE}
+
+
+def test_labels_and_worst_first_order():
+    assert [s.label for s in Status][:5] == ["CRITICAL", "HIGH", "MEDIUM", "LOW", "INFO"]
+    assert Status.MANUAL_CHECK.label == "MANUAL CHECK"
+    assert Status.NOT_ASSESSED.label == "NOT ASSESSED"
+    app, shop, _ = sample().targets
+    assert by_id(shop, "TLS-001").status == Status.CRITICAL
+    assert by_id(app, "TEC-003").status == Status.INFO
+    assert by_id(app, "JS-001").status == Status.NOT_ASSESSED
+
+
+def test_output_saved_before_the_severities_still_parses():
+    text = SAMPLE.read_text(encoding="utf-8").replace(
+        "   LOW   TEC-001  Version", "   ISSUE   TEC-001  Version", 1
+    )
+    result = parse_text(text)
+    assert result.problems == []
+    assert by_id(result.targets[0], "TEC-001").status == Status.ISSUE
+
+
+def test_grouped_observed_keeps_numbered_lines_and_why_is_not_evidence():
+    finding = by_id(sample().targets[0], "HDR-002")
+    assert finding.title == "Content-Security-Policy weaknesses"
+    assert finding.observed.lines[0].startswith("1. HIGH CSP allows scripts from any host")
+    assert finding.observed.lines[1].startswith("2. MEDIUM CSP without object-src")
+    assert finding.why.endswith("Raised to HIGH because the worst problem is HIGH.")
+    assert "Raised" not in finding.observed.text
+
+
+def test_timing_observed_lines():
+    finding = by_id(sample().targets[0], "TEC-003")
+    assert finding.observed.text.startswith(
+        "Server-Timing (server timing breakdown) on 3 responses, e.g. Server-Timing: app;dur=12.5"
+    )
+    assert finding.observed.lines[-1] == "Also on: https://app.example.com/login"
 
 
 def test_modules_and_ids():
     app = sample().targets[0]
     assert by_id(app, "TEC-001").module == "TechnologyGoblin"
     assert by_id(app, "COO-002").module == "CookieGoblin"
-    assert [f.finding_id for f in app.findings][:3] == ["TEC-001", "TEC-002", "HDR-001"]
+    assert [f.finding_id for f in app.findings][:4] == ["TEC-001", "TEC-002", "TEC-003", "HDR-001"]
 
 
 def test_folded_url_is_rejoined_without_a_space():
@@ -96,7 +132,7 @@ def test_line_numbers_point_at_the_status_line():
 
 def test_bad_block_is_reported_and_the_rest_still_parse():
     text = SAMPLE.read_text(encoding="utf-8").replace(
-        "   ISSUE   TEC-001  Version", "   ISSUE   TEC-0X1  Version", 1
+        "   LOW   TEC-001  Version", "   LOW   TEC-0X1  Version", 1
     )
     result = parse_text(text, "broken.txt")
     assert any("finding ID" in p.message for p in result.problems)

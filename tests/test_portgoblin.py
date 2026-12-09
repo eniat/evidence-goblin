@@ -2,6 +2,8 @@
 
 from __future__ import annotations
 
+import re
+
 import pytest
 
 from evidencegoblin import engine
@@ -49,14 +51,14 @@ def test_sample_parses_into_one_target_per_host():
     assert [t.host for t in result.targets][:4] == [
         "192.0.2.5",
         "192.0.2.6",
+        "192.0.2.9",
         "192.0.2.7",
-        "192.0.2.8",
     ]
-    assert len(result.targets) == 7
+    assert len(result.targets) == 8
 
 
 def test_every_listed_host_gets_the_finding():
-    hosts = [t.host for t, _ in findings("TLS-001")]
+    hosts = sorted((t.host for t, _ in findings("TLS-001")), key=lambda h: int(h.rsplit(".")[-1]))
     assert hosts == [f"192.0.2.{n}" for n in range(5, 12)]
     assert {f.url for _, f in findings("TLS-001")} == {
         f"tcp://192.0.2.{n}:443" for n in range(5, 12)
@@ -65,7 +67,7 @@ def test_every_listed_host_gets_the_finding():
 
 def test_statuses_titles_and_fields():
     (target, smb), *_ = findings("SMB-001")
-    assert smb.status == Status.ISSUE and smb.title == "SMB signing not required"
+    assert smb.status == Status.MEDIUM and smb.title == "SMB signing not required"
     assert smb.observed.lines == ["192.0.2.5:445: SMBv2+: Message signing enabled but not required"]
     assert smb.fix.startswith("Require SMB signing") and smb.fix.endswith("= mandatory).")
     assert smb.reproduce[1] == "netexec smb 192.0.2.5  (shows signing:False)"
@@ -74,12 +76,43 @@ def test_statuses_titles_and_fields():
     assert ver.reproduce == ["nmap -Pn -sV -p 22 192.0.2.7", "searchsploit --cve CVE-2016-6210"]
     (_, rdp), *_ = findings("RDP-002")
     assert rdp.status == Status.OBSERVATION and len(rdp.observed.lines) == 3
+    (_, ciphers), *_ = findings("TLS-002")
+    assert ciphers.status == Status.HIGH and ciphers.why.endswith("raised here as HIGH.")
+    statuses = {f.finding_id: f.status for _, f in findings()}
+    assert statuses["SMB-003"] == Status.HIGH and statuses["SSH-002"] == Status.LOW
+
+
+def test_grouped_findings_keep_their_numbered_lines():
+    (_, ssh), *_ = findings("SSH-001")
+    assert ssh.title == "Weak SSH algorithms offered" and not ssh.observed.cut
+    assert ssh.observed.lines[1] == "192.0.2.7:22: 2. LOW SSH CBC mode ciphers offered: aes128-cbc"
+    assert rules.titles_of(ssh, rules.SSH_TITLES) == [
+        "SSH 1024-bit group key exchange offered",
+        "SSH CBC mode ciphers offered",
+        "SSH MD5 MACs offered",
+    ]
 
 
 def test_cut_observed_is_never_borrowed_from_another_host():
     by_host = {t.host: f for t, f in findings("TLS-001")}
-    assert by_host["192.0.2.9"].observed.lines == ["192.0.2.9:443: TLSv1.0, TLSv1.1"]
-    assert by_host["192.0.2.11"].observed.lines == []
+    assert by_host["192.0.2.6"].observed.lines == [
+        "192.0.2.6:443: 1. MEDIUM TLS 1.0 offered: TLSv1.0 accepted",
+        "192.0.2.6:443: 2. LOW TLS 1.1 offered: TLSv1.1 accepted",
+    ]
+    assert not by_host["192.0.2.6"].observed.cut
+    # The cut came inside 192.0.2.7's lines: only TLS 1.0 shows, so all four are looked for
+    assert len(by_host["192.0.2.7"].observed.lines) == 1 and by_host["192.0.2.7"].observed.cut
+    assert by_host["192.0.2.11"].observed.lines == [] and not by_host["192.0.2.11"].observed.cut
+
+
+def test_cut_or_missing_lines_look_for_every_legacy_protocol(tmp_path):
+    for host, items in (
+        ("192.0.2.6", ["TLSv1.0", "TLSv1.1"]),
+        ("192.0.2.7", ["SSLv2", "SSLv3", "TLSv1.0", "TLSv1.1"]),
+        ("192.0.2.11", ["SSLv2", "SSLv3", "TLSv1.0", "TLSv1.1"]),
+    ):
+        plan_, _ = only(tmp_path, "TLS-001", host)
+        assert plan_.captures[0].values["items"] == items, host
 
 
 # Rule coverage
@@ -105,7 +138,11 @@ PORT_TITLES = [
     ("X11-001", "Open X11 server"),
     ("RSYNC-001", "rsync modules listed"),
     ("RSYNC-002", "rsync daemon: module list not confirmed"),
+    ("SMB-001", "SMB signing weaknesses"),
     ("SMB-001", "SMB signing not required"),
+    ("SMB-001", "SMB signing disabled"),
+    ("SMB-001", "SMBv1 signing not required"),
+    ("SMB-001", "SMBv1 signing disabled"),
     ("SMB-002", "SMBv1 enabled"),
     ("SMB-003", "SMB null session share listing"),
     ("SMB-003", "SMB null session accepted"),
@@ -113,14 +150,29 @@ PORT_TITLES = [
     ("SMB-004", "SMB guest session accepted"),
     ("SNMP-001", "SNMP community public readable"),
     ("SSH-001", "Weak SSH algorithms offered"),
-    ("TLS-001", "Legacy SSL or TLS protocol offered"),
+    *(("SSH-001", title) for title in rules.SSH_TITLES),
+    ("TLS-001", "Legacy SSL or TLS protocols offered"),
+    ("TLS-001", "Legacy SSL or TLS protocol offered"),  # before the severities
+    ("TLS-001", "SSLv2 offered"),
+    ("TLS-001", "SSLv3 offered"),
+    ("TLS-001", "TLS 1.0 offered"),
+    ("TLS-001", "TLS 1.1 offered"),
     ("TLS-002", "Weak TLS cipher suites offered"),
+    *(("TLS-002", title) for title in rules.CIPHER_TITLES),
+    *(("TLS-002", f"Cipher suites graded {grade} by nmap offered") for grade in "CDEF"),
     ("TLS-003", "Expired TLS certificate"),
     ("TLS-004", "Self-signed TLS certificate"),
     ("TLS-005", "Weak TLS certificate key or signature"),
+    ("TLS-005", "TLS certificate key under 2048 bits"),
+    ("TLS-005", "TLS certificate signed with MD5"),
+    ("TLS-005", "TLS certificate signed with SHA-1"),
     ("VER-001", "OpenSSH 7.2p2: KEV-listed CVE"),
     ("EOL-001", "End-of-life software: Apache HTTP Server 2.2"),
 ]
+
+
+def test_counts_match_portgoblin():
+    assert len(rules.SSH_TITLES) == 11 and len(rules.CIPHER_TITLES) == 8
 
 
 @pytest.mark.parametrize(("fid", "title"), PORT_TITLES)
@@ -164,6 +216,93 @@ def test_ssh_boxes_exactly_the_algorithms_portgoblin_listed(tmp_path):
     executor.check(capture, [(output[0], output)])
     found = [line.text[s:e] for line in output for s, e in line.boxes]
     assert found == ["diffie-hellman-group1-sha1", "aes128-cbc", "hmac-md5"]
+
+
+def boxed(tmp_path, fid, host, title, fixture, observed=None):
+    """The text boxed for one finding, given a title (and Observed) and nmap output."""
+    from evidencegoblin.models import Field
+
+    plan_, settings = only(tmp_path, fid, host)
+    capture = plan_.captures[0]
+    for finding in capture.findings:
+        finding.title = title
+        if observed is not None:
+            finding.observed = Field([observed], observed)
+    capture.values.update(capture.rule.values(capture.findings[0], capture.target))
+    executor = engine.Executor(settings, FakeRunner({host: fixture}))
+    output = executor._output(capture, fixture.splitlines())
+    try:
+        executor.check(capture, [(output[0], output)])
+    except engine.CaptureFailed as failed:
+        return [], str(failed)
+    return [line.text[s:e].strip() for line in output for s, e in line.boxes], None
+
+
+def test_single_ssh_titles_box_only_their_own_category(tmp_path):
+    fixture = nmap_fixture("ssh")
+    found, _ = boxed(tmp_path, "SSH-002", "192.0.2.12", rules.SSH_TITLES[-1], fixture)
+    assert found == ["ssh-rsa"]
+    found, _ = boxed(tmp_path, "SSH-002", "192.0.2.12", "SSH SHA-1 key exchange offered", fixture)
+    assert found == ["diffie-hellman-group-exchange-sha1"]
+    found, _ = boxed(tmp_path, "SSH-002", "192.0.2.12", "SSH 64-bit block ciphers offered", fixture)
+    assert found == ["3des-cbc"]  # in the 64-bit category first, as PortGoblin counts it
+
+
+def test_an_ssh_group_with_no_numbered_lines_boxes_every_category(tmp_path):
+    found, _ = boxed(
+        tmp_path,
+        "SSH-001",
+        "192.0.2.7",
+        "Weak SSH algorithms offered",
+        nmap_fixture("ssh"),
+        observed="192.0.2.7:22: diffie-hellman-group1-sha1 (1024-bit group), aes128-cbc",
+    )
+    assert found == [
+        "diffie-hellman-group1-sha1",
+        "diffie-hellman-group-exchange-sha1",
+        "ssh-rsa",
+        "aes128-cbc",
+        "3des-cbc",
+        "hmac-md5",
+    ]
+
+
+def test_ssh_title_no_longer_offered_fails(tmp_path):
+    found, reason = boxed(
+        tmp_path, "SSH-002", "192.0.2.12", "SSH none cipher offered", nmap_fixture("ssh")
+    )
+    assert found == [] and reason == "no longer reported: SSH none cipher offered"
+
+
+def test_smb_signing_titles_box_their_own_line(tmp_path):
+    fixture = nmap_fixture("smb")
+    found, _ = boxed(tmp_path, "SMB-001", "192.0.2.5", "SMB signing not required", fixture)
+    assert len(found) == 1 and found[0].endswith("Message signing enabled but not required")
+    plan_, _ = only(tmp_path, "SMB-002", "192.0.2.9")
+    assert plan_.captures[0].values["items"] == [
+        rules.SIGNING_TITLES["SMB signing not required"],
+        rules.SIGNING_TITLES["SMBv1 signing not required"],
+    ]
+
+
+def test_cipher_group_boxes_the_listed_warnings_and_suites(tmp_path):
+    fixture = nmap_fixture("ssl-enum-ciphers")
+    plan_, _ = only(tmp_path, "TLS-002", "192.0.2.5")
+    assert plan_.captures[0].values["cipher_titles"] == [
+        "RC4 cipher suites offered",
+        "64-bit block cipher suites offered",
+    ]
+    found, reason = boxed(
+        tmp_path, "TLS-002", "192.0.2.5", "64-bit block cipher suites offered", fixture
+    )
+    assert reason is None and found
+    assert all(re.search(r"3DES|_DES_|IDEA|^\|\s+64-bit block cipher", text) for text in found)
+    assert not any("RC4" in text for text in found)
+
+
+def test_single_certificate_titles_hold_to_their_own_problem(tmp_path):
+    plan_, _ = only(tmp_path, "TLS-003", "192.0.2.6")
+    assert plan_.captures[0].values["cert_problems"] == ["sha1"]
 
 
 def test_strong_certificate_fails_the_weak_certificate_finding(tmp_path):

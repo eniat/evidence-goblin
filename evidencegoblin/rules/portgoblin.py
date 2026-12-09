@@ -4,6 +4,12 @@ Commands follow PortGoblin's own Reproduce form, `nmap -Pn -sV --script <scripts
 <ip>`, with only the NSE scripts and script arguments PortGoblin used. Interactive tools in
 its Reproduce (ftp, ssh -vv, xdpyinfo, redis-cli) are replaced by that nmap form. UDP scans
 need root; the SMB session checks repeat PortGoblin's netexec or smbclient call exactly.
+
+Several problems of one kind on one host and port arrive as a group finding (for example
+"Weak SSH algorithms offered") with one numbered line per problem; a single problem keeps its
+own title. Both box the same evidence: a single title its own problem, a group the problems
+its lines name, or all of that kind where PortGoblin cut Observed inside that host's lines.
+IDs are numbered per report, so nothing here depends on the number.
 """
 
 from __future__ import annotations
@@ -15,11 +21,13 @@ from datetime import UTC, datetime
 from functools import lru_cache
 
 from evidencegoblin.models import Finding, Result, Target
+from evidencegoblin.render import merge
 from evidencegoblin.rules import BODY, MANUAL, Box, Rule, Unsupported, find_tool
 
 NMAP = ("nmap", "-Pn", "-sV")
 PORT_LINE = r"^<<port>>/(?:tcp|udp)\s+open"
 LDAP_ARGS = "ldap.maxobjects=1,ldap.attrib=distinguishedName"
+NUMBERED = re.compile(r"(?:^|\s)\d+\. (?:CRITICAL|HIGH|MEDIUM|LOW|INFO|ISSUE) (.+?): ", re.M)
 
 
 def nse(
@@ -62,6 +70,30 @@ def any_of(*patterns: str, label: str = "result line", scope: str = "last") -> t
     return tuple(Box(p, label, required=False, scope=scope) for p in patterns)
 
 
+def alternatives(titles) -> str:
+    """Titles as a regex alternation that still reads well in `evidencegoblin rules`."""
+    return "|".join(re.escape(t).replace("\\ ", " ").replace("\\-", "-") for t in titles)
+
+
+def titles_of(finding: Finding, known) -> list[str]:
+    """Which known single titles a finding stands for: its own title, a group's numbered
+    lines ('192.0.2.5:22: 1. LOW SSH CBC mode ciphers offered: aes128-cbc'), or all of them
+    when Observed was cut or the output predates the single titles."""
+    if finding.title in known:
+        return [finding.title]
+    if finding.observed.cut:
+        return list(known)
+    listed = [t for t in dict.fromkeys(NUMBERED.findall(finding.observed.text)) if t in known]
+    return listed or list(known)
+
+
+def any_line_boxed(lines) -> bool:
+    return any(line.boxes for line in lines)
+
+
+# Certificates (portgoblin/checks/tls.py)
+
+
 def _field(lines, name: str):
     """(line, value) of the first 'name: value' in nmap ssl-cert output."""
     for line in lines:
@@ -70,7 +102,7 @@ def _field(lines, name: str):
     return None, ""
 
 
-def _expired(lines) -> str | None:
+def _expired(lines, _values=None) -> str | None:
     _line, value = _field(lines, "Not valid after")
     try:
         when = datetime.fromisoformat(value.replace(" ", "T")).replace(tzinfo=UTC)
@@ -81,7 +113,7 @@ def _expired(lines) -> str | None:
     return None
 
 
-def _self_signed(lines) -> str | None:
+def _self_signed(lines, _values=None) -> str | None:
     _, subject = _field(lines, "Subject")
     _, issuer = _field(lines, "Issuer")
     if not subject or subject != issuer:
@@ -89,27 +121,187 @@ def _self_signed(lines) -> str | None:
     return None
 
 
-def _weak_cert(lines) -> str | None:
-    """PortGoblin's test: RSA or DSA under 2048 bits, or an MD5 or SHA-1 signature."""
+CERT_TITLES = {
+    "TLS certificate key under 2048 bits": "key",
+    "TLS certificate signed with MD5": "md5",
+    "TLS certificate signed with SHA-1": "sha1",
+}
+
+
+def _cert_problems(finding: Finding, _target: Target) -> dict:
+    return {"cert_problems": [CERT_TITLES[t] for t in titles_of(finding, CERT_TITLES)]}
+
+
+def _weak_cert(lines, values=None) -> str | None:
+    """PortGoblin's test: RSA or DSA under 2048 bits, or an MD5 or SHA-1 signature. Each title
+    is held to its own problem; a line that proves none of the wanted ones is not boxed."""
+    wanted = (values or {}).get("cert_problems") or list(CERT_TITLES.values())
     _, key_type = _field(lines, "Public Key type")
     bits_line, bits = _field(lines, "Public Key bits")
-    weak_key = key_type.lower() in ("rsa", "dsa") and bits.isdigit() and int(bits) < 2048
-    _, signature = _field(lines, "Signature Algorithm")
-    weak_signature = "md5" in signature.lower() or "sha1" in signature.lower()
-    if bits_line is not None and not weak_key:
-        bits_line.boxes = []  # a strong key is shown but not boxed
-    if not weak_key and not weak_signature:
+    signature_line, signature = _field(lines, "Signature Algorithm")
+    weak = {
+        "key": key_type.lower() in ("rsa", "dsa") and bits.isdigit() and int(bits) < 2048,
+        "md5": "md5" in signature.lower(),
+        "sha1": "sha1" in signature.lower(),
+    }
+    if bits_line is not None and not (weak["key"] and "key" in wanted):
+        bits_line.boxes = []
+    if signature_line is not None and not any(weak[w] for w in ("md5", "sha1") if w in wanted):
+        signature_line.boxes = []
+    if not any(weak[w] for w in wanted):
         return f"no longer reported: {key_type} {bits}-bit key, {signature}"
     return None
 
 
-def _weak_ssh(finding: Finding, _target: Target) -> dict:
-    """Algorithm names PortGoblin flagged: 'name (reason), name (reason)' after 'ip:port: '."""
-    text = finding.observed.text.split(": ", 1)[-1]
-    names = re.findall(r"(?:^|\), )([A-Za-z0-9@._+-]+) \(", text)
-    if not names:
-        raise Unsupported(Result.FAILED, "no algorithm names in Observed for this host")
-    return {"items": names}
+# SSH (portgoblin/checks/ssh.py CATEGORIES): section, algorithm pattern, title. An algorithm
+# counts in the first category that matches it, as in PortGoblin.
+SSH_CATEGORIES: list[tuple[str, re.Pattern, str]] = [
+    ("encryption_algorithms", re.compile(r"^none$"), "SSH none cipher offered"),
+    ("mac_algorithms", re.compile(r"^none$"), "SSH none MAC offered"),
+    ("encryption_algorithms", re.compile(r"^arcfour"), "SSH RC4 ciphers offered"),
+    ("kex_algorithms", re.compile(r"group1-"), "SSH 1024-bit group key exchange offered"),
+    (
+        "encryption_algorithms",
+        re.compile(r"^(3des|blowfish|cast128|des)"),
+        "SSH 64-bit block ciphers offered",
+    ),
+    ("encryption_algorithms", re.compile(r"-cbc(@|$)"), "SSH CBC mode ciphers offered"),
+    ("kex_algorithms", re.compile(r"-sha1(-|@|$)"), "SSH SHA-1 key exchange offered"),
+    ("mac_algorithms", re.compile(r"md5"), "SSH MD5 MACs offered"),
+    ("mac_algorithms", re.compile(r"-96(@|$)"), "SSH 96-bit MACs offered"),
+    ("server_host_key_algorithms", re.compile(r"^ssh-dss$"), "SSH DSA host key offered"),
+    (
+        "server_host_key_algorithms",
+        re.compile(r"^ssh-rsa$"),
+        "SSH RSA SHA-1 host key signature offered",
+    ),
+]
+SSH_TITLES = [title for _, _, title in SSH_CATEGORIES]
+SSH_SECTION = re.compile(r"^\|_?\s+(\w+_algorithms):\s*\(\d+\)\s*$")
+SSH_NAME = re.compile(r"^(\|_?\s+)(\S+)\s*$")
+
+
+def _ssh_titles(finding: Finding, _target: Target) -> dict:
+    return {"ssh_titles": titles_of(finding, SSH_TITLES)}
+
+
+def _weak_ssh(lines, values=None) -> str | None:
+    """Box each algorithm, in its own section, that falls in a wanted category."""
+    wanted = set((values or {}).get("ssh_titles") or SSH_TITLES)
+    section = None
+    for line in lines:
+        header = SSH_SECTION.match(line.text)
+        if header:
+            section = header.group(1)
+            continue
+        name = SSH_NAME.match(line.text)
+        if not name or section is None:
+            continue
+        for category, pattern, title in SSH_CATEGORIES:
+            if category == section and pattern.search(name.group(2)):
+                if title in wanted:
+                    start = len(name.group(1))
+                    line.boxes = merge([*line.boxes, (start, start + len(name.group(2)))])
+                break
+    if not any_line_boxed(lines):
+        return f"no longer reported: {', '.join(t for t in SSH_TITLES if t in wanted)}"
+    return None
+
+
+# TLS protocols (portgoblin/checks/tls.py PROTOCOLS)
+PROTOCOL_TITLES = {
+    "SSLv2 offered": "SSLv2",
+    "SSLv3 offered": "SSLv3",
+    "TLS 1.0 offered": "TLSv1.0",
+    "TLS 1.1 offered": "TLSv1.1",
+}
+
+
+def _protocols(finding: Finding, _target: Target) -> dict:
+    """A single title's protocol, else every legacy protocol Observed names, else all four."""
+    if finding.title in PROTOCOL_TITLES:
+        return {"items": [PROTOCOL_TITLES[finding.title]]}
+    named = re.findall(r"\b(SSLv2|SSLv3|TLSv1\.0|TLSv1\.1)\b", finding.observed.text)
+    if finding.observed.cut or not named:
+        return {"items": list(PROTOCOL_TITLES.values())}
+    return {"items": list(dict.fromkeys(named))}
+
+
+# TLS ciphers (portgoblin/checks/tls.py WARNINGS and SUITE_NAMES): the ssl-enum-ciphers
+# warning each title comes from, and which suites it names.
+CIPHER_TITLES: dict[str, tuple[str, str | None]] = {
+    "Anonymous key exchange cipher suites offered": (r"Anonymous key exchange", r"_anon_"),
+    "Export cipher suites offered": (r"Export key exchange", r"EXPORT"),
+    "RC4 cipher suites offered": (r"Broken cipher RC4", r"_RC4_"),
+    "64-bit block cipher suites offered": (r"64-bit block cipher", r"3DES|IDEA|_DES_"),
+    "CBC cipher suites in SSLv3": (r"CBC-mode cipher in SSLv3", None),
+    "Cipher suites with MD5 integrity offered": (r"Ciphersuite uses MD5", r"_MD5$"),
+    "Key exchange weaker than the certificate offered": (
+        r"Key exchange .* of lower strength than certificate key",
+        None,
+    ),
+    "No forward secrecy": (r"Forward Secrecy not supported", None),
+}
+GRADED = re.compile(r"Cipher suites graded ([A-F]) by nmap offered")
+GRADES = "CDEF"  # PortGoblin's weak grades
+SUITE_LINE = re.compile(r"^\|_?\s+((?:TLS|SSL)_\S+).* - ([A-F])\s*$")
+SCRIPT_LINE = re.compile(r"^\|_?\s+(\S.*?)\s*$")
+
+
+def _cipher_titles(finding: Finding, _target: Target) -> dict:
+    if finding.title in CIPHER_TITLES or GRADED.fullmatch(finding.title):
+        return {"cipher_titles": [finding.title]}
+    listed = [
+        title
+        for title in dict.fromkeys(NUMBERED.findall(finding.observed.text))
+        if title in CIPHER_TITLES or GRADED.fullmatch(title)
+    ]
+    if finding.observed.cut:
+        listed = []
+    every = [*CIPHER_TITLES, "Cipher suites graded C by nmap offered"]
+    return {"cipher_titles": listed or every}
+
+
+def _weak_ciphers(lines, values=None) -> str | None:
+    """Box the warning and the suites behind each wanted title; for a grade title, every
+    suite nmap graded that low or lower and the least strength line."""
+    titles = (values or {}).get("cipher_titles") or list(CIPHER_TITLES)
+    warnings = [re.compile(rf"^{CIPHER_TITLES[t][0]}") for t in titles if t in CIPHER_TITLES]
+    suites = [
+        re.compile(CIPHER_TITLES[t][1])
+        for t in titles
+        if t in CIPHER_TITLES and CIPHER_TITLES[t][1]
+    ]
+    grades = [m.group(1) for t in titles if (m := GRADED.fullmatch(t)) and m.group(1) in GRADES]
+    graded = GRADES[GRADES.index(min(grades)) :] if grades else ""
+    for line in lines:
+        suite = SUITE_LINE.match(line.text)
+        if suite:
+            if any(p.search(suite.group(1)) for p in suites) or suite.group(2) in graded:
+                line.boxes = merge([*line.boxes, (0, len(line.text))])
+            continue
+        text = SCRIPT_LINE.match(line.text)
+        if not text:
+            continue
+        least = re.match(r"least strength:\s*([A-F])", text.group(1))
+        if (least and least.group(1) in graded) or any(p.search(text.group(1)) for p in warnings):
+            line.boxes = merge([*line.boxes, (0, len(line.text))])
+    if not any_line_boxed(lines):
+        return f"no longer reported: {', '.join(titles)}"
+    return None
+
+
+# SMB signing (portgoblin/checks/smb.py signing_problems): the nmap text each title reads.
+SIGNING_TITLES = {
+    "SMB signing not required": r"Message signing enabled but not required",
+    "SMB signing disabled": r"Message signing (?:is )?disabled",
+    "SMBv1 signing not required": r"message_signing:\s*supported",
+    "SMBv1 signing disabled": r"message_signing:\s*disabled",
+}
+
+
+def _signing(finding: Finding, _target: Target) -> dict:
+    return {"items": [SIGNING_TITLES[t] for t in titles_of(finding, SIGNING_TITLES)]}
 
 
 @lru_cache(maxsize=4)
@@ -128,8 +320,9 @@ def netexec_safe(name: str) -> bool:
 
 
 def _smb_session(finding: Finding, target: Target) -> dict:
-    """Repeat PortGoblin's call: netexec if it used netexec (and this build is safe)."""
-    guest = finding.finding_id == "SMB-004"
+    """Repeat PortGoblin's call: netexec if it used netexec (and this build is safe). Null or
+    guest comes from the title, as IDs are numbered per report."""
+    guest = " guest session" in finding.title
     host = target.host
     used = next(
         (r for r in finding.reproduce if host in r),
@@ -185,31 +378,28 @@ RULES = [
     ),
     nse(
         "SSH",
-        "Weak SSH algorithms offered",
+        "Weak SSH algorithms offered|" + alternatives(SSH_TITLES),
         "ssh2-enum-algos",
-        "nmap ssh2-enum-algos; box each weak algorithm PortGoblin listed",
-        Box(r"^\|_?\s+(<<item>>)\s*$", "weak algorithm", whole_line=False, each="items"),
-        values=_weak_ssh,
+        "nmap ssh2-enum-algos; box the algorithms of the title's kind (a group: each listed)",
+        values=_ssh_titles,
+        verify=_weak_ssh,
     ),
     nse(
         "TLS",
-        "Legacy SSL or TLS protocol offered",
+        "Legacy SSL or TLS protocols? offered|" + alternatives(PROTOCOL_TITLES),
         "ssl-enum-ciphers",
-        "nmap ssl-enum-ciphers; box each legacy protocol heading",
-        Box(r"^\|_?\s+(SSLv2|SSLv3|TLSv1\.0|TLSv1\.1):", "legacy protocol", whole_line=False),
+        "nmap ssl-enum-ciphers; box the legacy protocol headings named",
+        Box(r"^\|_?\s+(<<item>>):", "legacy protocol", whole_line=False, each="items"),
+        values=_protocols,
     ),
     nse(
         "TLS",
-        "Weak TLS cipher suites offered",
+        "Weak TLS cipher suites offered|Cipher suites graded [A-F] by nmap offered|"
+        + alternatives(CIPHER_TITLES),
         "ssl-enum-ciphers",
-        "nmap ssl-enum-ciphers; box C to F grades, the least strength line and warnings",
-        *any_of(
-            r"least strength:\s*[C-F]\b",
-            r"\s-\s[C-F]\s*$",
-            r"(?i)vulnerable to|broken cipher|insecure|lower strength|weak",
-            label="weak grade or warning",
-        ),
-        need_any=True,
+        "nmap ssl-enum-ciphers; box the nmap warning and the suites behind the title",
+        values=_cipher_titles,
+        verify=_weak_ciphers,
     ),
     nse(
         "TLS",
@@ -230,25 +420,21 @@ RULES = [
     ),
     nse(
         "TLS",
-        "Weak TLS certificate key or signature",
+        "Weak TLS certificate key or signature|" + alternatives(CERT_TITLES),
         "ssl-cert",
-        "nmap ssl-cert; box an RSA or DSA key under 2048 bits and an MD5 or SHA-1 signature",
+        "nmap ssl-cert; box an RSA or DSA key under 2048 bits or an MD5 or SHA-1 signature",
         *any_of(r"Public Key bits:", r"(?i)Signature Algorithm:.*(?:md5|sha1)", label="weak"),
         need_any=True,
+        values=_cert_problems,
         verify=_weak_cert,
     ),
     nse(
         "SMB",
-        "SMB signing not required",
+        "SMB signing weaknesses|" + alternatives(SIGNING_TITLES),
         "smb2-security-mode,smb-security-mode",
-        "nmap smb2-security-mode and smb-security-mode; box the signing result",
-        *any_of(
-            r"(?i)signing enabled but not required",
-            r"(?i)message signing disabled",
-            r"message_signing:\s*(?:disabled|supported)",
-            label="signing not required",
-        ),
-        need_any=True,
+        "nmap smb2-security-mode and smb-security-mode; box the signing results named",
+        Box("(?i)<<item>>", "signing result", raw=True, each="items"),
+        values=_signing,
     ),
     nse(
         "SMB",
