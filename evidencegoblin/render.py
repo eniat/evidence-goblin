@@ -219,7 +219,9 @@ def font_path(style: str) -> str:
 
 @lru_cache(maxsize=8)
 def load_font(style: str, size: int) -> ImageFont.FreeTypeFont:
-    return ImageFont.truetype(font_path(style), size)
+    """Basic layout: no shaping, so JetBrains Mono's ligatures never turn "<=" into "≤" or
+    "==" into one long bar. Evidence shows the characters the tool printed."""
+    return ImageFont.truetype(font_path(style), size, layout_engine=ImageFont.Layout.BASIC)
 
 
 def _blur(image: Image.Image, area: tuple[int, int, int, int]) -> None:

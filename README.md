@@ -144,10 +144,10 @@ The summary table lists each finding's ID, Level (as the Goblin rated it), Title
 - RobotsGoblin: the listed entries in robots.txt or the sitemap (listed URLs are never requested).
 - APIGoblin: the specification's title and version, the UI page, the introspection answer, verbose error keys.
 - LeakGoblin: the secret located by its first 4 characters and length, boxed and blurred; buckets, internal hosts and emails. Endpoint lists are manual.
-- JSGoblin: the version string in the library file, and script tags without `integrity`. Versions found only at runtime are manual. `Script loaded from an unregistered domain` and `Script host does not resolve` run `dig <script host>` with `status: NXDOMAIN` boxed, and fail if the name resolves now (needs `dig`, from `dnsutils` on Kali).
+- JSGoblin: library versions are shown with the text ProbeGoblin matched (its `Matched in <file>: <text>` line) as `curl <file> | grep -n -F '<text>'`, with that line boxed (on a minified line, only the text). A file hash is shown as `curl <file> | sha1sum` with the digest boxed, and fails if the file has changed. Versions found only at runtime, or only from the file's URL path, are manual. A version ProbeGoblin could not confirm (`MANUAL CHECK`) is grepped the same way: when the text is found, the image is made and the log says to report it at the level its Why names; when it is not, no image is saved. Saves from before the second check grep for the version, as before. Script tags without `integrity` are boxed in the page source. `Script loaded from an unregistered domain` and `Script host does not resolve` run `dig <script host>` with `status: NXDOMAIN` boxed, and fail if the name resolves now (needs `dig`, from `dnsutils` on Kali).
 - MethodsGoblin: the `Allow` lines from `OPTIONS`.
 - IPGoblin: the status line and page title on the bare IP.
-- TLSGoblin: testssl `-p`, `-E`, `-S`, `-A`, `-L` and the other single checks, with the result line boxed. Titles read `<Group>: <plain name>` (for example `Vulnerabilities: Heartbleed`) and map back to testssl's ids. `Weaker ciphers offered` is one `-s -E` run with each listed category line and cipher boxed; CBC ciphers have only `CBC` boxed in their IANA name. `Wildcard certificate in use` boxes the wildcard names in the Common Name and SAN lines from `-S`.
+- TLSGoblin: testssl `-p`, `-E`, `-S`, `-A`, `-L` and the other single checks, with the result line boxed. Titles read `<Group>: <plain name>` (for example `Vulnerabilities: Heartbleed`) and map back to testssl's ids. `Weaker ciphers offered` is one `-s -E` run with each listed category line and cipher boxed; CBC ciphers have only `CBC` boxed in their IANA name. `Wildcard certificate in use` boxes the wildcard names in the Common Name and SAN lines from `-S`. `Vulnerabilities: BEAST` is one `-A` run with the BEAST lines boxed and each CBC cipher Observed lists boxed in the rows of its own protocol.
 - WAFGoblin: the CDN or WAF headers and cookies. wafw00f itself is never run.
 - TechnologyGoblin: version and debug headers, the version behind a CVE list, and the favicon hash. `Timing headers disclose server processing time` is one image of the affected URL with every listed timing header (`Server-Timing`, `X-Runtime`, `X-Envoy-Upstream-Service-Time`) still returned boxed; header names are matched, never values.
 
@@ -196,8 +196,12 @@ python tests/fixtures/make_portgoblin_multihost_sample.py
 python tests/fixtures/make_probegoblin_estate_sample.py
 ```
 
+```bash
+python tests/fixtures/make_probegoblin_verified_sample.py
+```
+
 - New rules: add a `Rule` to the `RULES` list of a file in `evidencegoblin/rules/`. No engine edits needed.
-- The parser fixtures are anonymised to `example.com`, `192.0.2.x` and `198.51.100.x`. The scripts rebuild them in the layout the Goblins' renderers print; the estate script also writes the matching `--json`. `portgoblin_multihost_sample.txt` is a real PortGoblin 0.2.0 save of four lab hosts and is kept as saved.
+- The parser fixtures are anonymised to `example.com`, `192.0.2.x` and `198.51.100.x`. The scripts rebuild them in the layout the Goblins' renderers print; the estate and verified scripts also write the matching `--json`. `portgoblin_multihost_sample.txt` is a real PortGoblin 0.2.0 save of four lab hosts and is kept as saved.
 - `tests/test_catalogue.py` checks every ProbeGoblin finding title has a rule; `tests/test_portgoblin.py` does the same for PortGoblin.
 - Browser tests are skipped when Chromium is not available.
 

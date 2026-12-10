@@ -4,7 +4,9 @@ ProbeGoblin titles each finding from a testssl JSON id (fixed titles for common 
 "<Group>: <id>" for the rest, "Weaker cipher offered: <OpenSSL name>" for ciphers). The id
 gives the testssl flag that shows it and the label of its line in testssl's text output.
 Findings that share a flag share one run and one image: all weak ciphers come from -E,
-TLS 1.0 and 1.1 from -p, every BEAST line from -A.
+TLS 1.0 and 1.1 from -p, every BEAST line from -A. "Vulnerabilities: BEAST" lists the CBC
+ciphers per protocol ("CBC ciphers on TLS 1.0: ..."); each is boxed in that protocol's part
+of the -A output.
 
 Line labels were taken from testssl.sh 3.2.5 output.
 """
@@ -14,7 +16,8 @@ from __future__ import annotations
 import re
 
 from evidencegoblin.models import Finding, Result, Target
-from evidencegoblin.rules import Box, Rule, Unsupported
+from evidencegoblin.render import merge
+from evidencegoblin.rules import Box, Rule, Unsupported, observed_entries
 
 FIXED_TITLES = {
     "SSLv2 offered": "SSLv2",
@@ -254,7 +257,62 @@ def _cipher_values(finding: Finding, _target: Target) -> dict:
     return {"cipher": name, "label": cipher_row(name), "flags": ("-E",), "seconds": SECONDS["-E"]}
 
 
+# ProbeGoblin's protocol names in "CBC ciphers on <protocol>:" and testssl's in -A output.
+BEAST_PROTOCOLS = {"SSLv3": "SSL3", "TLS 1.0": "TLS1"}
+BEAST_LIST = re.compile(r"^CBC ciphers on (.+?): (.+)$")
+BEAST_ROW = re.compile(r"^\s*(?:BEAST \(CVE-2011-3389\)\s+)?(SSL3|TLS1):\s")
+BEAST_END = re.compile(r"^\s*(?:VULNERABLE|not vulnerable)|^\s*\S+ \(CVE-|^\s*$")
+
+
+def _beast_values(finding: Finding, target: Target) -> dict:
+    values = _values(finding, target)
+    ciphers: dict[str, list[str]] = {}
+    for line in observed_entries(finding):
+        match = BEAST_LIST.match(line)
+        if match and match.group(1) in BEAST_PROTOCOLS:
+            ciphers[BEAST_PROTOCOLS[match.group(1)]] = match.group(2).split()
+    return {**values, "ciphers": ciphers}
+
+
+def _beast_ciphers(lines, values) -> str | None:
+    """Box each cipher Observed lists in its own protocol's rows (SSL3: or TLS1: and the rows
+    under it), so a cipher offered on both is only boxed where ProbeGoblin named it."""
+    wanted = values.get("ciphers") or {}
+    protocol = None
+    for line in lines:
+        if row := BEAST_ROW.match(line.text):
+            protocol = row.group(1)
+        elif protocol and BEAST_END.match(line.text):
+            protocol = None
+        for name in wanted.get(protocol, ()) if protocol else ():
+            for found in re.finditer(rf"(?<![\w-]){re.escape(name)}(?![\w-])", line.text):
+                line.boxes = merge([*line.boxes, found.span()])
+    return None
+
+
 RULES = [
+    Rule(
+        "TLS",
+        r"Vulnerabilities: BEAST(?:_CBC_\S+| CBC ciphers \(\S+\))?",
+        "testssl -A per IP; box the BEAST lines and each CBC cipher Observed lists, in the rows "
+        "of its protocol",
+        runner="testssl",
+        tools=("testssl",),
+        http=False,
+        values=_beast_values,
+        boxes=(
+            Box(
+                "<<label>>",
+                "<<testssl_id>> line",
+                per_finding=True,
+                raw=True,
+                refute=REFUTED,
+            ),
+        ),
+        verify=_beast_ciphers,
+        group="tls <<flag>> <<target>>",
+        group_title="<<group_title>>",
+    ),
     Rule(
         "TLS",
         "Weaker ciphers offered",

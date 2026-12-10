@@ -1,0 +1,117 @@
+
+                    ProbeGoblin 0.4.0 | Poking around where it matters
+
+╭──────────────────────────────────────── app.example.com ─────────────────────────────────────────╮
+│ Target    https://app.example.com/                                                               │
+│ Resolved  192.0.2.10                                                                             │
+│ Tech      nginx 1.24.0, jQuery 1.12.4                                                            │
+│ TLS       TLSv1, TLSv1.1, TLSv1.2                                                                │
+│ Requests  64 sent | 2 pages browsed | 0 blocked | 48s                                            │
+│ Results   3 high | 2 low | 1 info | 1 manual check | 1 not assessed                              │
+╰──────────────────────────────────────────────────────────────────────────────────────────────────╯
+
+JSGoblin   3 high | 1 low | 1 info | 1 manual check | 1 not assessed ───────────────────────────────
+
+   HIGH   JS-001  jQuery 1.12.4 has known vulnerabilities                                           
+    URL         https://app.example.com/static/js/jquery.min.js                                     
+    Observed    Detected by version banner                                                          
+                Matched in https://app.example.com/static/js/jquery.min.js: /*! jQuery v1.12.4 | (c)
+                jQuery Foundation | jquery.org/license */                                           
+                Confirmed: Version banner found again: /*! jQuery v1.12.4 | (c) jQuery Foundation | 
+                jquery.org/license */                                                               
+                CVE-2020-11022  CVSS 6.1  affected >=1.2 <3.5.0  fixed in 3.5.0  EPSS 0.012  osv    
+                    Passing HTML from untrusted sources to jQuery's DOM manipulation methods may    
+                execute untrusted code.                                                             
+                CVE-2019-11358  CVSS 6.1  affected <3.4.0  fixed in 3.4.0  osv                      
+    Why         The detected version is inside the published affected range. Whether each issue is  
+                exploitable depends on how the library is used. Rated from the highest CVSS score or
+                advisory severity listed.                                                           
+    Reproduce   curl -s 'https://app.example.com/static/js/jquery.min.js' | grep -oF '/*! jQuery    
+                v1.12.4 | (c) jQuery Foundation | jquery.org/license */'                            
+
+   HIGH   JS-002  Handlebars 4.0.11 has known vulnerabilities                                       
+    URL         https://app.example.com/static/js/handlebars.runtime.min.js                         
+    Observed    Detected by code signature                                                          
+                Matched in https://app.example.com/static/js/handlebars.runtime.min.js:             
+                Handlebars.VERSION="4.0.11",Handlebars.COMPILER_REVISION=7,Handlebars.REVISION_CHANG
+                ES={1:"<=1.0.rc.2",2:"==1.0.0-rc.3",3:"==1.0.0-rc.4"}                               
+                Confirmed: Code signature found again on a second visit                             
+                CVE-2019-19919  CVSS 9.8  affected <4.3.0  fixed in 4.3.0  osv                      
+    Why         The detected version is inside the published affected range. Whether each issue is  
+                exploitable depends on how the library is used. Rated from the highest CVSS score or
+                advisory severity listed.                                                           
+    Reproduce   curl -s 'https://app.example.com/static/js/handlebars.runtime.min.js' | grep -oF    
+                'Handlebars.VERSION="4.0.11",Handlebars.COMPILER_REVISION=7,Handlebars.REVISION_CHAN
+                GES={1:"<=1.0.rc.2",2:"==1.0.0-rc.3",3:"==1.0.0-rc.4"}'                             
+
+   HIGH   JS-003  Moment.js 2.29.1 has known vulnerabilities                                        
+    URL         https://app.example.com/static/js/moment.min.js                                     
+    Observed    Detected by file hash                                                               
+                Matched in https://app.example.com/static/js/moment.min.js: SHA-1                   
+                ebcc5f87ea74bfb6ff7e0f3d566f1d0956a27ac8                                            
+                Confirmed: File hash matched again on a second visit                                
+                CVE-2022-31129  CVSS 7.5  affected >=2.18.0 <2.29.4  fixed in 2.29.4  osv           
+    Why         The detected version is inside the published affected range. Whether each issue is  
+                exploitable depends on how the library is used. Rated from the highest CVSS score or
+                advisory severity listed.                                                           
+    Reproduce   curl -s 'https://app.example.com/static/js/moment.min.js' | sha1sum  # expect       
+                ebcc5f87ea74bfb6ff7e0f3d566f1d0956a27ac8                                            
+
+   LOW   JS-004  AngularJS 1.8.2 is end of life                                                     
+    URL         https://app.example.com/                                                            
+    Observed    Detected 1.8.2 by runtime; latest 1.8.3; EOL since 2021-12-31                       
+                Confirmed: Runtime: angular.version.full returned 1.8.2 again on a second visit     
+    Why         No known vulnerability matched, but older releases miss fixes and stop receiving    
+                security updates.                                                                   
+    Reproduce   Open https://app.example.com/ in a private window with extensions off and run in the
+                DevTools console (top frame selected): angular.version.full (typeof angular should  
+                not be 'undefined')                                                                 
+
+   INFO   JS-005  Bootstrap 4.6.0 is outdated                                                       
+    URL         https://app.example.com/lib/bootstrap/4.6.0/js/bootstrap.min.js                     
+    Observed    Detected 4.6.0 by url; latest 5.3.3                                                 
+                Not confirmed: Version is from the URL path only; the file has no version banner    
+    Why         No known vulnerability matched, but older releases miss fixes and stop receiving    
+                security updates.                                                                   
+    Reproduce   curl -s 'https://app.example.com/lib/bootstrap/4.6.0/js/bootstrap.min.js' | head -c 
+                400                                                                                 
+
+   MANUAL CHECK   JS-006  Lodash 4.17.15 has known vulnerabilities                                  
+    URL         https://app.example.com/static/js/vendor.bundle.js                                  
+    Observed    Detected by code signature                                                          
+                Matched in https://app.example.com/static/js/vendor.bundle.js: var VERSION =        
+                '4.17.15';                                                                          
+                Unconfirmed: the detection could not be reproduced on a second check                
+                Not confirmed: Code signature not found again on a second visit                     
+                CVE-2021-23337  CVSS 7.2  affected <4.17.21  fixed in 4.17.21  osv                  
+    Why         The detected version is inside the published affected range. Whether each issue is  
+                exploitable depends on how the library is used. Rated from the highest CVSS score or
+                advisory severity listed. Not raised at HIGH because the detection could not be     
+                reproduced on a second check. Confirm the version with the reproduce steps; if it   
+                matches, report at HIGH.                                                            
+    Reproduce   curl -s 'https://app.example.com/static/js/vendor.bundle.js' | grep -oF "var VERSION
+                = '4.17.15';"                                                                       
+
+   NOT ASSESSED   JS-007  Some JavaScript files not scanned                                         
+    URL         https://app.example.com/                                                            
+    Observed    Not assessed: 2 of 9 files                                                          
+                https://app.example.com/assets/app.js (returned HTML, not a script)                 
+                https://app.example.com/assets/huge.js (over the size limit)                        
+    Why         This check did not run, so the result is unknown.                                   
+
+TLSGoblin   1 low ──────────────────────────────────────────────────────────────────────────────────
+
+   LOW   TLS-001  Vulnerabilities: BEAST                                                            
+    URL         https://app.example.com/                                                            
+    Observed    testssl LOW: VULNERABLE -- but also supports higher protocols  TLSv1.1 TLSv1.2      
+                (likely mitigated)                                                                  
+                CBC ciphers on SSLv3: ECDHE-RSA-AES256-SHA DHE-RSA-AES256-SHA AES256-SHA            
+                DES-CBC3-SHA EXP-RC2-CBC-MD5                                                        
+                CBC ciphers on TLS 1.0: ECDHE-RSA-AES128-SHA AES128-SHA CAMELLIA128-SHA IDEA-CBC-SHA
+                EDH-RSA-DES-CBC3-SHA                                                                
+    Why         CBC ciphers on SSLv3 and TLS 1.0 can be attacked to recover parts of the traffic.   
+                Rating: testssl.sh LOW, raised here as LOW.                                         
+    Reproduce   testssl.sh -A --ip 192.0.2.10 'https://app.example.com/'                            
+
+1 target poked
+Evidence gathering is over to you.

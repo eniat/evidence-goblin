@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import base64
+import hashlib
 import os
 import re
 from collections.abc import Callable
@@ -367,8 +368,12 @@ def cut_body(output: list[Line], keep: int) -> list[Line]:
     return out
 
 
-def _mark(line: Line, regex: re.Pattern, box: Box) -> bool:
-    """Box what regex matches in line. True if anything was boxed."""
+def _mark(line: Line, regex: re.Pattern, box: Box, long_line: int | None = None) -> bool:
+    """Box what regex matches in line. True if anything was boxed. A whole-line box on a line
+    longer than long_line (minified JS or HTML) boxes only the match, so the image is cut
+    around it instead of showing the start of the line."""
+    if box.whole_line and long_line is not None and len(line.text) > long_line:
+        box = replace(box, whole_line=False, line_fallback=True)
     if box.whole_line:
         if regex.search(line.text):
             line.boxes = merge([*line.boxes, (0, len(line.text))])
@@ -408,7 +413,8 @@ class Executor:
             capture = replace(capture, rule=capture.rule.fallback)
             sections, missing, _ = self.curl_sections(capture)
         title = f"{capture.id_label}  {capture.title}"
-        return Produced([render(title, sections, capture.path, self.settings)], "", missing)
+        note = fill(capture.rule.note, capture.values) if capture.rule.note else ""
+        return Produced([render(title, sections, capture.path, self.settings)], note, missing)
 
     # curl
 
@@ -481,6 +487,12 @@ class Executor:
             elif rule.pipe == "favicon":
                 lines = [str(mmh3.hash(base64.encodebytes(result.stdout)))]
                 command += " | " + FAVICON_PIPE
+            elif rule.pipe == "sha1sum":
+                if result.truncated:
+                    size = len(result.stdout)
+                    raise CaptureFailed(f"file cut at {size} bytes, so its SHA-1 cannot be checked")
+                lines = [f"{hashlib.sha1(result.stdout, usedforsecurity=False).hexdigest()}  -"]
+                command += " | sha1sum"
             elif rule.pipe == "xxd":
                 lines = xxd(result.stdout[:XXD_BYTES])
                 command += f" | xxd -l {XXD_BYTES}"
@@ -612,6 +624,7 @@ class Executor:
         none of them matched.
         """
         rule, values = capture.rule, capture.values
+        long_line = self.settings.long_line
         last = sections[-1][1]
         start = _last_status([line.text for line in last]) or 0
         if rule.http and _last_status([line.text for line in last]) is None:
@@ -636,7 +649,7 @@ class Executor:
                         shown = " ".join(matched[0].text.split())[:120]
                         reasons[id(finding)] = f"no longer reported: {shown}"
                         continue
-                    hits = [_mark(line, regex, box) for line in matched]
+                    hits = [_mark(line, regex, box, long_line) for line in matched]
                     if not any(hits):
                         reasons[id(finding)] = f"not in the output: {fill(box.label, local)}"
                 if box.required and len(reasons) == len(capture.findings):
@@ -648,7 +661,7 @@ class Executor:
             for item in items:
                 local = {**values, "item": item} if item is not None else values
                 regex = re.compile(fill(box.pattern, local, escape=not box.raw))
-                hits = [_mark(line, regex, box) for line in lines]
+                hits = [_mark(line, regex, box, long_line) for line in lines]
                 matched = matched or any(hits)
             if box.required and not matched:
                 raise NotFound(f"not in the response: {fill(box.label, values)}")

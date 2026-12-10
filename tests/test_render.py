@@ -1,6 +1,6 @@
 from __future__ import annotations
 
-from PIL import Image, ImageChops
+from PIL import Image, ImageChops, ImageFont
 
 from evidencegoblin import config
 from evidencegoblin.config import Settings
@@ -13,6 +13,7 @@ from evidencegoblin.render import (
     draw,
     geometry,
     layout,
+    load_font,
     trim,
     wrap,
 )
@@ -128,3 +129,9 @@ def test_box_pixels_are_red():
 
 def _differs(a: Image.Image, b: Image.Image) -> bool:
     return ImageChops.difference(a, b).getbbox() is not None
+
+
+def test_fonts_draw_no_ligatures():
+    font = load_font("regular", 20)
+    assert font.layout_engine == ImageFont.Layout.BASIC
+    assert font.getlength("<=") == 2 * font.getlength("<")

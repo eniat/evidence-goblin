@@ -39,6 +39,9 @@ class Field:
     lines: list[str] = field(default_factory=list)
     text: str = ""
     cut: bool = False  # PortGoblin cut it ("(+N more, --verbose shows all)") inside these lines
+    # ProbeGoblin's lines rejoined from their wrapped rows, split where a known line starts
+    # (parser.OBSERVED_START); every line as it is in --json saves; empty for PortGoblin
+    entries: list[str] = field(default_factory=list)
 
 
 @dataclass

@@ -1,0 +1,184 @@
+{
+  "tool": "ProbeGoblin",
+  "version": "0.3.0",
+  "schema": 1,
+  "generated": "2026-12-01T10:00:00+00:00",
+  "levels": [
+    "critical",
+    "high",
+    "medium",
+    "low",
+    "info",
+    "manual_check",
+    "observation",
+    "not_assessed",
+    "ok"
+  ],
+  "login": null,
+  "proxy": null,
+  "targets": [
+    {
+      "target": "https://app.example.com/",
+      "host": "app.example.com",
+      "ips": [
+        "192.0.2.10"
+      ],
+      "cdn": null,
+      "pinned_ip": null,
+      "skipped_reason": null,
+      "tech_summary": [
+        "nginx 1.24.0"
+      ],
+      "waf_summary": null,
+      "tls_summary": "TLSv1.2, TLSv1.3",
+      "requests_sent": 40,
+      "pages_browsed": 0,
+      "blocked": 0,
+      "duration": 61.0,
+      "modules": [
+        {
+          "module": "JSGoblin",
+          "findings": [
+            {
+              "finding_id": "JS-001",
+              "module": "JSGoblin",
+              "title": "jQuery 1.12.4 has known vulnerabilities",
+              "status": "high",
+              "affected_url": "https://app.example.com/static/js/jquery.min.js",
+              "observed": "Detected by version banner\nMatched in https://app.example.com/static/js/jquery.min.js: /*! jQuery v1.12.4 | (c) jQuery Foundation | jquery.org/license */\nConfirmed: Version banner found again: /*! jQuery v1.12.4 | (c) jQuery Foundation | jquery.org/license */\nCVE-2020-11022  CVSS 6.1  affected >=1.2 <3.5.0  fixed in 3.5.0  EPSS 0.012  osv\n    Passing HTML from untrusted sources to jQuery's DOM manipulation methods may execute untrusted code.\nCVE-2019-11358  CVSS 6.1  affected <3.4.0  fixed in 3.4.0  osv",
+              "expected": null,
+              "why_it_matters": "The detected version is inside the published affected range. Whether each issue is exploitable depends on how the library is used. Rated from the highest CVSS score or advisory severity listed.",
+              "remediation": null,
+              "reproduce": [
+                "curl -s 'https://app.example.com/static/js/jquery.min.js' | grep -oF '/*! jQuery v1.12.4 | (c) jQuery Foundation | jquery.org/license */'"
+              ],
+              "manual_steps": [],
+              "references": []
+            },
+            {
+              "finding_id": "JS-002",
+              "module": "JSGoblin",
+              "title": "Handlebars 4.0.11 has known vulnerabilities",
+              "status": "high",
+              "affected_url": "https://app.example.com/static/js/handlebars.runtime.min.js",
+              "observed": "Detected by code signature\nMatched in https://app.example.com/static/js/handlebars.runtime.min.js: Handlebars.VERSION=\"4.0.11\",Handlebars.COMPILER_REVISION=7,Handlebars.REVISION_CHANGES={1:\"<=1.0.rc.2\",2:\"==1.0.0-rc.3\",3:\"==1.0.0-rc.4\"}\nConfirmed: Code signature found again on a second visit\nCVE-2019-19919  CVSS 9.8  affected <4.3.0  fixed in 4.3.0  osv",
+              "expected": null,
+              "why_it_matters": "The detected version is inside the published affected range. Whether each issue is exploitable depends on how the library is used. Rated from the highest CVSS score or advisory severity listed.",
+              "remediation": null,
+              "reproduce": [
+                "curl -s 'https://app.example.com/static/js/handlebars.runtime.min.js' | grep -oF 'Handlebars.VERSION=\"4.0.11\",Handlebars.COMPILER_REVISION=7,Handlebars.REVISION_CHANGES={1:\"<=1.0.rc.2\",2:\"==1.0.0-rc.3\",3:\"==1.0.0-rc.4\"}'"
+              ],
+              "manual_steps": [],
+              "references": []
+            },
+            {
+              "finding_id": "JS-003",
+              "module": "JSGoblin",
+              "title": "Moment.js 2.29.1 has known vulnerabilities",
+              "status": "high",
+              "affected_url": "https://app.example.com/static/js/moment.min.js",
+              "observed": "Detected by file hash\nMatched in https://app.example.com/static/js/moment.min.js: SHA-1 ebcc5f87ea74bfb6ff7e0f3d566f1d0956a27ac8\nConfirmed: File hash matched again on a second visit\nCVE-2022-31129  CVSS 7.5  affected >=2.18.0 <2.29.4  fixed in 2.29.4  osv",
+              "expected": null,
+              "why_it_matters": "The detected version is inside the published affected range. Whether each issue is exploitable depends on how the library is used. Rated from the highest CVSS score or advisory severity listed.",
+              "remediation": null,
+              "reproduce": [
+                "curl -s 'https://app.example.com/static/js/moment.min.js' | sha1sum  # expect ebcc5f87ea74bfb6ff7e0f3d566f1d0956a27ac8"
+              ],
+              "manual_steps": [],
+              "references": []
+            },
+            {
+              "finding_id": "JS-004",
+              "module": "JSGoblin",
+              "title": "AngularJS 1.8.2 is end of life",
+              "status": "low",
+              "affected_url": "https://app.example.com/",
+              "observed": "Detected 1.8.2 by runtime; latest 1.8.3; EOL since 2021-12-31\nConfirmed: Runtime: angular.version.full returned 1.8.2 again on a second visit",
+              "expected": null,
+              "why_it_matters": "No known vulnerability matched, but older releases miss fixes and stop receiving security updates.",
+              "remediation": null,
+              "reproduce": [
+                "Open https://app.example.com/ in a private window with extensions off and run in the DevTools console (top frame selected): angular.version.full (typeof angular should not be 'undefined')"
+              ],
+              "manual_steps": [],
+              "references": []
+            },
+            {
+              "finding_id": "JS-005",
+              "module": "JSGoblin",
+              "title": "Bootstrap 4.6.0 is outdated",
+              "status": "info",
+              "affected_url": "https://app.example.com/lib/bootstrap/4.6.0/js/bootstrap.min.js",
+              "observed": "Detected 4.6.0 by url; latest 5.3.3\nNot confirmed: Version is from the URL path only; the file has no version banner",
+              "expected": null,
+              "why_it_matters": "No known vulnerability matched, but older releases miss fixes and stop receiving security updates.",
+              "remediation": null,
+              "reproduce": [
+                "curl -s 'https://app.example.com/lib/bootstrap/4.6.0/js/bootstrap.min.js' | head -c 400"
+              ],
+              "manual_steps": [],
+              "references": []
+            },
+            {
+              "finding_id": "JS-006",
+              "module": "JSGoblin",
+              "title": "Lodash 4.17.15 has known vulnerabilities",
+              "status": "manual_check",
+              "affected_url": "https://app.example.com/static/js/vendor.bundle.js",
+              "observed": "Detected by code signature\nMatched in https://app.example.com/static/js/vendor.bundle.js: var VERSION = '4.17.15';\nUnconfirmed: the detection could not be reproduced on a second check\nNot confirmed: Code signature not found again on a second visit\nCVE-2021-23337  CVSS 7.2  affected <4.17.21  fixed in 4.17.21  osv",
+              "expected": null,
+              "why_it_matters": "The detected version is inside the published affected range. Whether each issue is exploitable depends on how the library is used. Rated from the highest CVSS score or advisory severity listed. Not raised at HIGH because the detection could not be reproduced on a second check. Confirm the version with the reproduce steps; if it matches, report at HIGH.",
+              "remediation": null,
+              "reproduce": [
+                "curl -s 'https://app.example.com/static/js/vendor.bundle.js' | grep -oF \"var VERSION = '4.17.15';\""
+              ],
+              "manual_steps": [],
+              "references": []
+            },
+            {
+              "finding_id": "JS-007",
+              "module": "JSGoblin",
+              "title": "Some JavaScript files not scanned",
+              "status": "not_assessed",
+              "affected_url": "https://app.example.com/",
+              "observed": "Not assessed: 2 of 9 files\nhttps://app.example.com/assets/app.js (returned HTML, not a script)\nhttps://app.example.com/assets/huge.js (over the size limit)",
+              "expected": null,
+              "why_it_matters": "This check did not run, so the result is unknown.",
+              "remediation": null,
+              "reproduce": [],
+              "manual_steps": [],
+              "references": []
+            }
+          ],
+          "tables": [],
+          "not_assessed_reason": null
+        },
+        {
+          "module": "TLSGoblin",
+          "findings": [
+            {
+              "finding_id": "TLS-001",
+              "module": "TLSGoblin",
+              "title": "Vulnerabilities: BEAST",
+              "status": "low",
+              "affected_url": "https://app.example.com/",
+              "observed": "testssl LOW: VULNERABLE -- but also supports higher protocols  TLSv1.1 TLSv1.2 (likely mitigated)\nCBC ciphers on SSLv3: ECDHE-RSA-AES256-SHA DHE-RSA-AES256-SHA AES256-SHA DES-CBC3-SHA EXP-RC2-CBC-MD5\nCBC ciphers on TLS 1.0: ECDHE-RSA-AES128-SHA AES128-SHA CAMELLIA128-SHA IDEA-CBC-SHA EDH-RSA-DES-CBC3-SHA",
+              "expected": null,
+              "why_it_matters": "CBC ciphers on SSLv3 and TLS 1.0 can be attacked to recover parts of the traffic.\nRating: testssl.sh LOW, raised here as LOW.",
+              "remediation": null,
+              "reproduce": [
+                "testssl.sh -A --ip 192.0.2.10 'https://app.example.com/'"
+              ],
+              "manual_steps": [],
+              "references": []
+            }
+          ],
+          "tables": [],
+          "not_assessed_reason": null
+        }
+      ],
+      "skipped_urls": [],
+      "interrupted": false
+    }
+  ]
+}

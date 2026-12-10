@@ -93,7 +93,8 @@ class Rule:
     values: Callable[[Finding, Target], dict] | None = None
     tool: str = "probegoblin"
     tools: tuple[str, ...] = ("curl",)
-    pipe: str | None = None  # a computed step drawn as a pipeline, such as "favicon"
+    pipe: str | None = None  # a computed step drawn as a pipeline: "favicon", "xxd", "sha1sum"
+    note: str = ""  # template logged with a captured image, such as why it was still taken
     fallback: Rule | None = None  # tried when a box is not found
     max_bytes: int | None = None
     runner: str = "curl"  # "curl", "testssl" or "browser"
@@ -209,3 +210,9 @@ def is_dns_name(text: str) -> bool:
 
 def observed_lines(finding: Finding) -> list[str]:
     return [line.strip() for line in finding.observed.lines if line.strip()]
+
+
+def observed_entries(finding: Finding) -> list[str]:
+    """Observed as ProbeGoblin wrote it, one entry per line it printed (wrapped rows joined).
+    Falls back to the rows as printed when the parser did not split them."""
+    return finding.observed.entries or observed_lines(finding)

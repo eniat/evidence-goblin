@@ -39,6 +39,13 @@ NEW_REPRODUCE = (
     "openssl ",
 )
 NUMBERED = re.compile(r"^(\d+)\. (.*)$")
+# Where a new Observed line starts in a wrapped value: ProbeGoblin's JS library lines
+# (detection, the text matched, the second check), advisory lines and BEAST cipher lines.
+OBSERVED_START = re.compile(
+    r"^(?:Detected |Matched in |Unconfirmed: |Confirmed: |Not confirmed: |testssl [A-Z]+: "
+    r"|CBC ciphers on |and \d+ more$"
+    r"|(?:CVE-\d{4}-\d+|GHSA(?:-[0-9a-z]{4}){3}|[A-Z]+-\d{4}-[\w.-]+)(?: {2}|$))"
+)
 STATUS_BY_LABEL = {status.label: status for status in Status}
 IP_TOKEN = re.compile(r"^[0-9a-fA-F:.]+$")
 # Multi-target saves (two or more targets scanned): one rule per section, findings first.
@@ -151,6 +158,7 @@ def _json_target(item: dict, source: str) -> Target:
             if status is None:
                 raise ValueError(f"unknown status {data.get('status')!r}")
             observed = str(data.get("observed") or "").splitlines()
+            entries = [line.strip() for line in observed if line.strip()]
             finding = Finding(
                 tool="probegoblin",
                 module=str(data.get("module") or module.get("module") or ""),
@@ -159,7 +167,7 @@ def _json_target(item: dict, source: str) -> Target:
                 status=status,
                 line=1,
                 url=str(data.get("affected_url") or ""),
-                observed=Field(observed, " ".join(observed)),
+                observed=Field(observed, " ".join(observed), entries=entries),
                 reproduce=_strings(data.get("reproduce")),
                 manual=_strings(data.get("manual_steps")),
                 refs=_strings(data.get("references")),
@@ -383,7 +391,8 @@ class _ProbeParser:
         if name == "URL":
             finding.url = "".join(parts)
         elif name == "Observed":
-            finding.observed = Field(parts, _join(parts, raw, self.width, column))
+            entries = self._entries(parts, raw, OBSERVED_START.match, column)
+            finding.observed = Field(parts, _join(parts, raw, self.width, column), entries=entries)
         elif name in ("Expected", "Why", "Fix"):
             text = _join(parts, raw, self.width, column)
             setattr(finding, {"Expected": "expected", "Why": "why", "Fix": "fix"}[name], text)
