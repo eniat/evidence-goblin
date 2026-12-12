@@ -4,7 +4,7 @@ build-backend = "hatchling.build"
 
 [project]
 name = "evidencegoblin"
-version = "0.1.0"
+dynamic = ["version"]
 description = "Pics or it didn't happen. Report-ready PoC images from ProbeGoblin and PortGoblin output."
 readme = "README.md"
 license = "GPL-3.0-or-later"
@@ -30,15 +30,30 @@ dev = ["pytest>=8", "ruff>=0.5", "black>=24"]
 
 [project.urls]
 Homepage = "https://github.com/eniat/evidence-goblin"
+Repository = "https://github.com/eniat/evidence-goblin"
+Issues = "https://github.com/eniat/evidence-goblin/issues"
 
 [project.scripts]
 evidencegoblin = "evidencegoblin.cli:main"
+
+[tool.hatch.version]
+# One place for the version: evidencegoblin/__init__.py. The release workflow checks the tag
+# against it.
+path = "evidencegoblin/__init__.py"
 
 [tool.hatch.build.targets.wheel]
 packages = ["evidencegoblin"]
 
 [tool.hatch.build.targets.sdist]
-include = ["evidencegoblin", "tests", "README.md", "LICENSE"]
+include = [
+    "evidencegoblin",
+    "tests",
+    "docs",
+    "README.md",
+    "CHANGELOG.md",
+    "SECURITY.md",
+    "LICENSE",
+]
 
 [tool.black]
 line-length = 100

@@ -6,4 +6,19 @@ __pycache__/
 build/
 dist/
 .venv/
+
+# Images made by a capture run (client evidence, never committed)
 evidence/
+
+# Coverage and type checking
+.coverage
+htmlcov/
+.mypy_cache/
+
+# Editors and OS files
+.idea/
+.vscode/
+.DS_Store
+
+# Delivered update archives
+*.zip

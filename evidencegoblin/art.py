@@ -1,38 +1,84 @@
 """Banner art.
 
-The goblin snapping a photo was drawn for EvidenceGoblin in the braille style of the
-ProbeGoblin and PortGoblin goblins; its flash goes off where PortGoblin's goblin knocks. The
-title is the FIGlet "colossal" font, as in ProbeGoblin and PortGoblin."""
+The mascot, a goblin taking a photo with its flash going off, is the owner's own dot-grid
+drawing converted dot for dot to braille: each braille cell is 2 dots wide and 4 tall, so the
+drawing keeps its shape in a terminal. GOBLIN_COLOURS says what each cell is: g goblin, c
+camera, f flash. The title is the FIGlet "colossal" font, as in ProbeGoblin and PortGoblin."""
 
 GOBLIN_CAMERA = r"""
-⢀                                ⢀⣴⠃  ⢰⡆
- ⠻⣦⣄                           ⢀⣴⣿⣇   ⢸⡇  ⢠⡾⠂
-  ⠘⢯⡈⠲⣄⡀                     ⣠⣶⣿⣿⠃⠙⢷⡀ ⢸⡇ ⣴⠟⠁   ⢀
-    ⠻⣦⡈⠻⣶⣄⡀    ⣀⣠⣤⣶⣶⣶⣶⣶⣦⣤⣀⡀⣠⣾⣿⣿⣿⠇  ⠈⠋ ⣠⣤⡺⠋ ⣀⡤⠴⠚⠉
-     ⠘⢿⣶⣌⠙⢿⣷⣤⣴⣾⣿⣿⣿⣿⣿⣿⣿⣿⣿⣿⡿⠿⠿⠿⠿⠿⠏     ⠸⣿⣿⡿ ⠋⠁
-      ⠈⠻⣿⣷⣄⣽⠻⠿⠿⣿⣿⣿⣿⣿⣿⣿⣿⣿⣿⡇⣿⣿⣿⣿⣿⣿⡇    ⣶⣾⣿⣶⡆⠓⠒⠒⠤⠤⢤
-        ⠙⢿⣿⣿⣿⡿⠓ ⢀⡀⠉⢭⣹⡟⣡⣶⣶⣶⣿⣿⣿⣿⣿⣿⠷⠶⠶⢶⣶⣿⣿⣿⣿⣷⣦⡀
-         ⣾⣿⣿⣿⡀ ⠰⣿⣿⠆⢀⣿⡇⣿⡇  ⣿⣿⣿⡟⠋⢀⣠⣤⣤⣀⠈⠛⣿⣿⣿⣿⣿⡇
-         ⣿⣿⣿⣿⣿⣶⣤⣬⣥⣶⣿⢰⣶⣶⣶⢸⣿⣿⣿⠏ ⣴⣿⠿⣛⠻⢿⣷⡄⠈⢿⣿⣿⣿⡇
-         ⢻⣿⣿⣿⣿⣿⣿⣿⣿⣿⣿⢠⣤⣤⣤⢸⣿⣿⣿ ⢸⣿⡏⠘⠿⠃⠈⣿⣿ ⢸⣿⣿⣿⡇
-         ⠈⢿⣿⠛⢻⣿⠛⣿⡟⢋⣍⢈⣉⣉⣉⢸⣿⣿⣿⡄⠈⢿⣿⣤⣀⣠⣼⣿⠏ ⣼⣿⣿⣿⡇
-           ⠙⢦⡘⠛ ⣩⣴⣿⣿⡘⠛⣛⣛⣸⣿⣿⣿⣿⣆⡀⠙⠻⠿⠿⠛⠁⣀⣾⣿⣿⣿⣿⡇
-             ⠙⣠⣾⣿⣿⠟⣋⣀⣤⣌⣛⣛⣛⡛⠛⠛⠛⠛⠒   ⠐⠚⠛⠛⠛⠛⠛⠋
-           ⢀⣴⣾⣿⣿⠟⣡⣾⣿⣿⣿⣿⣿⣿⣿⣿⣿⣧
-         ⣀⣴⣿⣿⣿⣯⣴⡘⣿⣿⣿⣿⣿⣿⣿⣿⣿⣿⣿⣿⡄
-      ⢀⣶⣿⣿⣿⣿⣿⣿⣿⠿⠷⢸⣿⣿⣿⣿⣿⣿⣿⣿⣿⣿⣿⣧
-      ⠘⣿⣿⣿⡟⠋⠉⣴⣶⣾⣿⣿⣿⣿⣿⣿⣿⣿⣿⣿⣿⣿⣿⣿⡄
-        ⠉⠁  ⢰⣿⣿⣿⣿⣿⣿⣿⣿⣿⣿⣿⣿⣿⣿⣿⣿⣿⣷
-            ⣈⣉⣉⣉⣉⣉⣉⣉⣿⣿⣿⣏⣉⣉⣉⣉⣉⣉⣉⡀
-           ⢰⣿⣿⣿⣿⣿⣿⣿⣿⣿⣿⣿⣿⣿⣿⣿⣿⣿⣿⣿⣷
-           ⠾⠿⠿⣿⣿⣿⡿⠿⠿⠿⠿⠿⠿⠿⣿⣿⣿⡿⠿⠿⠿⠆
-              ⣿⣿⣿⡇       ⣿⣿⣿⡇
-              ⣿⣿⣿⡇       ⣿⣿⣿⡇
-              ⣿⣿⣿⡇       ⣿⣿⣿⡇
-        ⢀⣤⣤⣶⣶⣶⣿⣿⣿⣇      ⢀⣿⣿⣿⣷⣶⣶⣶⣦⣤⣀
-       ⣾⣿⣿⣛⣛⣛⣛⣛⣻⣿⣿⣿⡆   ⣼⣿⣿⣛⣛⣛⣛⣛⣛⣻⣿⣿⣿⡄
-       ⠙⠻⣿⣿⣿⣿⣿⣿⣿⣿⡿⠛⠁   ⠘⠻⢿⣿⣿⣿⣿⣿⣿⣿⣿⠿⠛
-           ⠉⠉⠉⠉⠁           ⠉⠉⠉⠉⠉⠁
+             ⣀⣤⣴⣶⣶⣶⣲⣦⣀⣀
+           ⣠⡾⠟⠏⠁⣠⠾⢋⣩⣽⣿⣻⣷⣶⣄⡀
+   ⠘⣦⣤⣄   ⠞⠁   ⠈⠁⣤⠾⠟⠷⠛⣩⣭⣭⣿⣿⣷⣴⣤⡀
+    ⠈⢦⡛⢿⣶⣤⣄⡀⡀   ⠸⠉  ⣴⢟⣽⠿⠛⣋⣩⣽⣷⣶⣶⣦⣄⡀
+      ⠙⣶⡈⠉⠙⠛⢿⣿⣶⣄⡀ ⠠⠋⡽⠋⢡⣶⣿⠟⠋⠉⠁⠈⠉⠉⠉⠹⣧⡀
+       ⡈⠻⣦⢿⡀⢠⢈⠉⠛⢿⣷⡄⠈⢀⣮⣿⠋⠁⣠⣦⣤⡙⠻⣷⣘⡦ ⠈⢹
+     ⣀⣾⣢ ⠙⢷⣷⡹⡟⢠⣶ ⠙⡟⢀⣾⠛⠁⢀⠈⢠⡉⠛⠿⣶⣷⢳⣶⠟ ⠈
+    ⡾⠋⠁    ⠙⢻⣿⣦⣓⡀⡀⢠⣿⠏ ⢸⣿⣷⣄⠙⠓ ⣠⠡⠴⣶⣶⣦⣤⡀
+    ⠘⠂       ⠈⠙⠛⠛⠃⣾⠏ ⣸⣾⣠⠐⠻⠟⢛⣻⣄⠛⠳⠾⠾⣾⣾⣿⣆
+        ⢀⣤⠶⠾⠷⢤⣤⣀  ⣿  ⠘⠿⢿⣷⣤⣈⠠⠉⡝⠛⡒⠂  ⠈⠛⠿⡆ ⢀⣀⡀
+        ⠁⣀⣤⢴⣦⣤⣀⠙⠲⣄⠈⠣⡄ ⢦⡀⠈⠛⠿⣿⣒⣒⣒⠒        ⠸⡷⠁ ⢀⣤⡀
+      ⢀⣰⣟⣿⠿⠟⠛⠻⠿⣟⣦⣄⡁⢀⣴⡒⢌⠙⣄⡀ ⠈⠙⠻⠋⢀⣴⠒⠖⢶⣄   ⢸⠃⢀⣠⡿⠋
+     ⠠⡾⠛  ⣠⣴⠶⠓⣂⣠⣤⣀⣀⢳⡘⠃⢸  ⠔⠪⢭⣥⣤⣤⣻⣃⣍⣉⣀⣻⣦⣤⣤⡀ ⠞⠁⢀⣀⣤⣤
+     ⠎⠁ ⣠⠟⣯⣵⣾⠿⠛⠉⠉⠉⠁ ⠉⠉⠉⣰⡾⠋⣉⡙⠄⠉⠏⢀⣤⠶⠶⣤⡄⠈⠟⢁⣉⣀ ⠉⠉⠁
+       ⢴⢷⡾⠟⠋⠁⢀⠤⢶  ⠰⣲⠄ ⢸⣟⣖⣋⣉⣙⠲ ⣴⠛⢡⣶⠒⢄⠛⣦ ⣭⠶⣯⣳⡄
+      ⣴⠿⠉  ⢀⢼⡿⠒⣑⡀ ⡀⣀⣤⠆⣿⣯⣿⣯⣭⣙⠃ ⣿ ⠘⠃ ⢈⡇⣸ ⠖⠒⢶⣽⠇
+      ⠏ ⢠  ⢺⡟⣰⡞⡟⣰⣿⢓⣿⢸⣆⠹⠾⠋⢠⡈⠙  ⠙⢶⣔⠒⠒⢛⣴⠟ ⠚⠛⣶⠛
+       ⣰⡟   ⠇⢿⣆⣧⠸⣿⡄⠻⠦⠑⠉  ⠘⠛⠒⠖⠶⠶⠄⠙⠛⠛⠛⠁⠴⠶⣚⣘⡅
+     ⢀⣾⣿⠁     ⠉⠉⠁⢀⣀⣀⣀⡀⢰⠶⠶⠶⢦⡀⣀⣀⡀    ⠱⣇⢈⢷⣤⡟
+    ⣰⣷⣽⠃ ⢀⡇    ⠉⠙⠛⠿⠽⢭⡇⢸  ⠓⢸⡇⠽⠿⠃     ⠈⠉⠛⠉
+  ⣀⢞⣿⡟⠁ ⣠⡿⠁  ⣰⣿⠏⣠⣾⠆⣠⣦⢀⠈⠉⠉⠉⠉⢀⢠⣆⢻⣦
+ ⢠⣿⡟⠋⢀ ⣰⣿⠇  ⣼⠛⢋⣾⢟⣮⡞⣗⢯⣺⢾⣮ ⣆⢸⣻⣄⣻⡗⢿⣳⣆
+⡠⡿⠇  ⣮⣼⢿⠝ ⡀⠜⠁⣠⣿⣯⡿⠟ ⣿⡿⢩⢿⣿⣼⢿⣬⣿⠈⠻⣿ ⠻⢿⣦⡀
+⢷⠁ ⢀⣾⣳⣧⣾ ⢀⡇ ⣸⡿⠟⠉ ⣀ ⢹⠃⢘⢽⣺⡏⠈⣿⣿  ⠱⢀⡀⠈⠙⢿⡄
+  ⢠⣻⣿⡽⣿⠃⢠⣿⠁⠸⠁  ⣠⣾⣿⣷  ⠈⣾⡝   ⣿  ⣠⣿⣿⡀  ⠃
+  ⣿⠿⠃⢀⣿⢠⣿⠏    ⣠⣿⣷⡿⠃   ⢻       ⣿⣿⠿⠃
+  ⡏  ⢰⣿⡼⢻    ⣼⣿⣷⣥     ⠸       ⣿⣿⣿ ⡀
+     ⢘⣯⠃⠈  ⣿⣦⣀⠁⠛⠁⢰⡀        ⠐⣷⣤⣀⣀⣠⣴⣷
+      ⠳⣇  ⠰⠛⠛⠯⠭⢭⣭⡽⠁         ⠷⠓⢛⣋⣭⣭⠁
+       ⠈   ⡛⠛⠫⠶⣦⡈⠃          ⠐⠟⢋⣁⣤⣤
+          ⣰⣿⣿⣶⣤⣌             ⣷⣭⣩⡵⢞⣓⣀   ⣀⣀
+        ⢀⡴⣷⡶⠟⣉⣈⣙  ⠠⣄⡀       ⣾⣦⡙⣏⣴⢟⣭⢵⣦⣄⡀ ⢸⡧⡀
+       ⢰⠻⠿⠏⠱⢿⣫⡿⡯⣿⡦⠄⣨⣿⡆     ⢸⣍⣉⣁⣈⣈⡊⠙⠻⠿⠿⠿⠿⠿⣹⠇
+       ⠸⠷⠶⠶⠲⢦⣉⣛⠛⠛⠛⠛⠛⣻⠇     ⠈⠉⠉⠉⠁⠈⠙⠛⠒⠒⠒⠒⠒⠚⠋
+             ⠈⠉⠉⠉⠉⠉⠉⠉
+""".strip("\n").splitlines()
+
+GOBLIN_COLOURS = """
+             gggggggggg
+           gggggggggggggggg
+   gggg   gg   gggggggggggggggg
+    ggggggggg   gg  gggggggggggggg
+      ggggggggggg gggggggggggggggggg
+       gggggggggggggggggggggggggg gg
+     ggg ggggggg ggggggggggggggggg g
+    ggg    gggggggggg gggggg gggggggg
+    gg       ggggggg ggggggggggggggggg
+        gggggggg  g  gggggggggggg  gggg fff
+        ggggggggggggg gggggggggg        fff fff
+      gggggggggggggggggggg ggggcccccc   ffffff
+     ggg  ggggggggggggg  cccccccccccccccc ffffff
+     gg ggggggggggg gggggggggccccccccccccg fff
+       ggggggggg  ggg ggggggg cccccccc ggggg
+      ggg  gggggg ggggggggggg c cc ccc ggggg
+      g g  ggggggggggggggcgg  cccccccc gggg
+       gg   ggggggggggg  cccccccccccccccgg
+     gggg     ggggggggggggggggg    gggggg
+    gggg gg    gggggggg  gggggg     gggg
+  ggggg ggg  ggggggggggggggggggg
+ ggggg ggg  gggggggggggg ggggggggg
+ggg  gggg gggggggg gggggggggggg gggg
+gg ggggg gg gggg g ggggggggg  ggggggg
+  ggggggggggg  gggg  ggg   g  gggg  g
+  gggggggg    ggggg   g       gggg
+  g  gggg    gggg     g       ggg g
+     gggg  gggggggg        gggggggg
+      gg  ggggggggg         ggggggg
+       g   ggggggg          gggggg
+          gggggg             ggggggg   gg
+        gggggggg  ggg       ggggggggggg ggg
+       ggggggggggggggg     gggggggggggggggg
+       ggggggggggggggg     ggggggggggggggg
+             gggggggg
 """.strip("\n").splitlines()
 
 TITLE_WIDE = r"""
@@ -69,27 +115,9 @@ Y88b  d88PY88..88P888 d88P888888888  888
 """.strip("\n").splitlines()
 
 ART_WIDTH = 48
-# The ear tip that reaches into the flash's corner.
-EAR_CELLS = frozenset([(0, 33), (0, 34), (0, 35), (2, 33)])
-LENS_CENTRE = (67, 38)  # in braille dots: 2 per column, 4 per row
-LENS_RADIUS = 8
 
 
-def is_flash(row: int, col: int) -> bool:
-    """The flash bulb and its rays, top right."""
-    return row <= 5 and col >= 33 and (row, col) not in EAR_CELLS and not (row == 5 and col < 42)
-
-
-def is_camera(row: int, col: int) -> bool:
-    """The camera body, held up to the goblin's face; the fingers on its edge stay goblin."""
-    if is_flash(row, col) or not (5 <= row <= 12 and 22 <= col <= 43):
-        return False
-    if row == 5 and col < 26:
-        return False  # the head behind the viewfinder
-    return not (8 <= row <= 12 and col < 24 and (row, col) != (12, 23))
-
-
-def is_lens(row: int, col: int) -> bool:
-    """The glass in the middle of the lens."""
-    x, y = 2 * col + 1 - LENS_CENTRE[0], 4 * row + 2 - LENS_CENTRE[1]
-    return is_camera(row, col) and x * x + y * y <= LENS_RADIUS * LENS_RADIUS
+def colour(row: int, col: int) -> str:
+    """What the cell at row, col belongs to: "g" goblin, "c" camera, "f" flash, " " blank."""
+    line = GOBLIN_COLOURS[row] if 0 <= row < len(GOBLIN_COLOURS) else ""
+    return line[col] if 0 <= col < len(line) else " "

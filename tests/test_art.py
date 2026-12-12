@@ -5,27 +5,29 @@ import io
 from rich.console import Console
 
 from evidencegoblin import art
-from evidencegoblin.cli import art_lines, banner
+from evidencegoblin.cli import _plural, art_lines, banner
 
 
 def test_art_fits_its_declared_width():
-    assert len(art.GOBLIN_CAMERA) == 28
+    assert len(art.GOBLIN_CAMERA) == 35
     assert all(len(line) <= art.ART_WIDTH for line in art.GOBLIN_CAMERA)
     assert all(len(line) <= 101 for line in art.TITLE_WIDE)
+    assert all(
+        ord(char) == 32 or 0x2800 <= ord(char) <= 0x28FF for char in "".join(art.GOBLIN_CAMERA)
+    )
 
 
-def test_colour_regions_cover_the_drawing():
-    cells = [(r, c) for r in range(28) for c in range(art.ART_WIDTH)]
-    drawn = {
-        (r, c) for r, c in cells if c < len(art.GOBLIN_CAMERA[r]) and art.GOBLIN_CAMERA[r][c] != " "
-    }
-    flash = {cell for cell in cells if art.is_flash(*cell)}
-    camera = {cell for cell in cells if art.is_camera(*cell)}
-    lens = {cell for cell in cells if art.is_lens(*cell)}
-    assert flash & drawn and camera & drawn and lens & drawn
-    assert not flash & camera
-    assert lens <= camera
-    assert all(c >= 33 for _, c in flash)  # the flash is top right, beside the ear
+def test_colour_map_matches_the_drawing():
+    assert len(art.GOBLIN_COLOURS) == len(art.GOBLIN_CAMERA)
+    for row, (line, colours) in enumerate(zip(art.GOBLIN_CAMERA, art.GOBLIN_COLOURS, strict=True)):
+        assert len(line) == len(colours), row
+        assert all((a == " ") == (b == " ") for a, b in zip(line, colours, strict=True)), row
+    kinds = {art.colour(r, c) for r in range(35) for c in range(art.ART_WIDTH)}
+    assert kinds == {" ", "g", "c", "f"}
+    flash = [(r, c) for r in range(35) for c in range(art.ART_WIDTH) if art.colour(r, c) == "f"]
+    camera = [(r, c) for r in range(35) for c in range(art.ART_WIDTH) if art.colour(r, c) == "c"]
+    assert min(c for _, c in flash) > max(c for _, c in camera) - 4  # flash right of the lens
+    assert art.colour(-1, 0) == art.colour(0, 99) == " "
 
 
 def test_layout_by_width():
@@ -52,3 +54,9 @@ def test_art_on_a_colour_terminal():
     buffer = io.StringIO()
     banner(Console(file=buffer, width=160, force_terminal=True, color_system="truecolor"))
     assert "⣿" in buffer.getvalue()
+
+
+def test_counts_read_naturally():
+    assert _plural(1, "page load") == "1 page load"
+    assert _plural(3, "run") == "3 runs"
+    assert _plural(0, "request") == "0 requests"

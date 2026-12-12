@@ -94,12 +94,17 @@ TITLE_SHADES = [
     "#389326",
     "#2c821e",
 ]
+# Top to bottom, lighter at the hat; 35 rows of mascot.
 GOBLIN_SHADES = (
-    ["#a8ec6c"] * 4 + ["#93e05c"] * 5 + ["#7fd24f"] * 6 + ["#6cc544"] * 6 + ["#5ab83a"] * 7
+    ["#a8ec6c"] * 5
+    + ["#93e05c"] * 6
+    + ["#7fd24f"] * 6
+    + ["#6cc544"] * 6
+    + ["#5ab83a"] * 6
+    + ["#4aa832"] * 6
 )
-CAMERA_STYLE = "grey70"
-LENS_STYLE = "cornflower_blue"
-FLASH_STYLE = "bold yellow"
+CAMERA_STYLE = "#9a94ea"
+FLASH_STYLE = "bold #ffa516"
 TITLE_GAP = 2
 
 
@@ -107,13 +112,12 @@ def _goblin_row(row: int) -> Text:
     line = art.GOBLIN_CAMERA[row].ljust(art.ART_WIDTH)
     text = Text()
     for col, char in enumerate(line):
+        kind = art.colour(row, col)
         if char == " ":
             text.append(char)
-        elif art.is_flash(row, col):
+        elif kind == "f":
             text.append(char, FLASH_STYLE)
-        elif art.is_lens(row, col):
-            text.append(char, LENS_STYLE)
-        elif art.is_camera(row, col):
+        elif kind == "c":
             text.append(char, CAMERA_STYLE)
         else:
             text.append(char, GOBLIN_SHADES[min(row, len(GOBLIN_SHADES) - 1)])
@@ -234,6 +238,10 @@ def show_problems(parsed: list[ParseResult]) -> None:
             )
 
 
+def _plural(count: int, word: str) -> str:
+    return f"{count} {word}" + ("" if count == 1 else "s")
+
+
 def preflight(work: Plan, settings: Settings, existing: list[Capture]) -> None:
     grid = Table.grid(padding=(0, 2))
     grid.add_column(style="bold green3", no_wrap=True)
@@ -256,7 +264,7 @@ def preflight(work: Plan, settings: Settings, existing: list[Capture]) -> None:
     )
     tools = []
     if requests:
-        tools.append(f"curl, up to {requests} requests")
+        tools.append(f"curl, up to {_plural(requests, 'request')}")
     loads = sum(1 for c in work.captures if c.rule.runner == "browser")
     tool_runs: dict[str, int] = {}
     for capture in work.tools:
@@ -264,12 +272,12 @@ def preflight(work: Plan, settings: Settings, existing: list[Capture]) -> None:
         name = os.path.basename(str(name))
         tool_runs[name] = tool_runs.get(name, 0) + 1
     for name, count in tool_runs.items():
-        tools.append(f"{name}, {count} runs")
+        tools.append(f"{name}, {_plural(count, 'run')}")
     if loads:
-        tools.append(f"Chromium, {loads} page loads (target hosts only)")
+        tools.append(f"Chromium, {_plural(loads, 'page load')} (target hosts only)")
     if work.tls:
         runs = sum(len(c.ips) for c in work.tls)
-        tools.append(f"testssl, {runs} runs (one per IP, only the flags needed)")
+        tools.append(f"testssl, {_plural(runs, 'run')} (one per IP, only the flags needed)")
     grid.add_row("Tools", "; ".join(tools) + ", one at a time, 1 s apart" if tools else "none")
     counts = {r: sum(1 for o in work.outcomes if o.result == r) for r in Result}
     grid.add_row(
@@ -347,7 +355,8 @@ def summary(outcomes: list[Outcome], settings: Settings) -> None:
     for index, result in enumerate(Result):
         if index:
             line.append(" | ", style="grey50")
-        line.append(f"{counts[result]} {result.value}", style=RESULT_STYLE[result])
+        style = RESULT_STYLE[result] if counts[result] else "grey50"  # no alarm for 0 failed
+        line.append(f"{counts[result]} {result.value}", style=style)
     console.print()
     console.print(line)
 
