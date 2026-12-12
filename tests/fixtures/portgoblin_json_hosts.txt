@@ -1,0 +1,79 @@
+PortGoblin 0.1.1 | Knocking on every door
+
+╭──────────────────────────────────────────────────────────────────────────────────────────────────────────────────────╮
+│ Mode     Internal |                                                                                                  │
+│ Targets   (0 hosts)                                                                                                  │
+│ Live     2 hosts with open ports | 4 TCP open | 0 UDP open | 0 UDP open|filtered                                     │
+│ Results  0 critical | 0 high | 0 medium | 2 low | 0 info | 0 manual checks | 0 observations | 1 not assessed         │
+╰──────────────────────────────────────────────────────────────────────────────────────────────────────────────────────╯
+
+Overview   2 hosts with open ports, 2 findings
+                                                                                                                        
+  ID        Finding                       192.0.2.1   192.0.2.2                                                         
+ ───────────────────────────────────────────────────────────────                                                        
+  SSH-001   Weak SSH algorithms offered      LOW         LOW                                                            
+  TLS-001   Self-signed TLS certificate      LOW         LOW                                                            
+                                                                                                                        
+            Manual checks                     0           0                                                             
+            Not assessed                      0           0                                                             
+            Open TCP/UDP                     2/0         2/0                                                            
+                                                                                                                        
+  No open ports    none                                      
+  Down or skipped  192.0.2.7-8 (no reply to host discovery)  
+                   192.0.2.9 (excluded (--exclude))          
+
+Findings across 2 hosts   2 low
+
+   LOW   SSH-001  Weak SSH algorithms offered   2 of 2 hosts, same result
+    Observed     1. LOW SSH CBC mode ciphers offered: aes128-cbc                                                        
+    192.0.2.1:22/tcp  nmap -Pn -sV --script ssh2-enum-algos -p 22 192.0.2.1                                             
+    192.0.2.2:22/tcp  nmap -Pn -sV --script ssh2-enum-algos -p 22 192.0.2.2                                             
+    Why          Weak algorithms.                                                                                       
+    Fix          Remove them from sshd_config.                                                                          
+
+   LOW   TLS-001  Self-signed TLS certificate   2 of 2 hosts
+    192.0.2.1:443/tcp
+      Observed     subject and issuer commonName=a.lab                                                                  
+      Reproduce    nmap -Pn -sV --script ssl-cert --script-args 'tls.servername=a.lab' -p 443 192.0.2.1                 
+    192.0.2.2:8443/tcp
+      Observed     subject and issuer commonName=b.lab                                                                  
+      Reproduce    nmap -Pn -sV --script ssl-cert --script-args 'tls.servername=b.lab' -p 8443 192.0.2.2                
+    Why          Clients cannot verify the server.                                                                      
+    Fix          Use a certificate from a trusted CA.                                                                   
+
+Hosts   2 with open ports
+
+192.0.2.1  a.lab
+  Open          TCP 22, 443               
+  Findings      SSH-001 LOW, TLS-001 LOW  
+  Not assessed  nothing                   
+    Port      Service   Version                                                                                         
+    ───────────────────────────────────                                                                                 
+    22/tcp    ssh       OpenSSH 9.6p1                                                                                   
+    443/tcp   https     nginx 1.24.0                                                                                    
+
+192.0.2.2  b.lab
+  Open          TCP 22, 8443              
+  Findings      SSH-001 LOW, TLS-001 LOW  
+  Not assessed  nothing                   
+    Port       Service   Version                                                                                        
+    ────────────────────────────────────                                                                                
+    22/tcp     ssh       OpenSSH 9.6p1                                                                                  
+    8443/tcp   https     nginx 1.24.0                                                                                   
+
+Services
+
+SSH (2)
+192.0.2.1:22
+192.0.2.2:22
+
+Web (2)
+https://a.lab
+https://b.lab:8443
+
+Passed checks
+TLS-002 TLS 1.0 offered  1 of 2 hosts  
+
+Not assessed
+VER-001 CISA KEV  Not assessed: could not load (offline)  
+

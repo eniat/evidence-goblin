@@ -1,0 +1,65 @@
+PortGoblin 0.1.1 | Knocking on every door
+
+╭──────────────────────────────────────────────────────────────────────────────────────────────────────────────────────╮
+│ Mode      External |                                                                                                 │
+│ Targets    (0 hosts)                                                                                                 │
+│ Live      1 host | 3 TCP open | 1 UDP open | 0 UDP open|filtered                                                     │
+│ Results   0 critical | 0 high | 2 medium | 2 low | 0 info | 0 manual checks | 0 observations | 0 not assessed        │
+│ Max rate  50 packets per second (--max-rate)                                                                         │
+╰──────────────────────────────────────────────────────────────────────────────────────────────────────────────────────╯
+
+Quick wins   2 medium | 2 low
+
+   MEDIUM   SNMP-001  SNMP community public readable (1 host)
+    Hosts          192.0.2.9:161                                                                                       
+    Observed       192.0.2.9:161: sysDescr: Linux lab 6.8.0                                                            
+    Why            The default community string gives read access to device details.                                   
+    Fix            Remove the public community.                                                                        
+    Reproduce      sudo nmap -Pn -sV -sU --script snmp-sysdescr --script-args 'snmpcommunity=public' -p 161 192.0.2.9  
+
+   MEDIUM   SSH-001  Weak SSH algorithms offered (1 host)
+    Hosts          192.0.2.9:22                                                                                 
+    Observed       192.0.2.9:22: 1. MEDIUM SSH 1024-bit group key exchange offered: diffie-hellman-group1-sha1  
+    Why            Weak algorithms.                                                                             
+    Fix            Remove them from sshd_config.                                                                
+    Reproduce      nmap -Pn -sV --script ssh2-enum-algos -p 22 192.0.2.9                                        
+
+   LOW   SSH-002  Weak SSH algorithms offered (1 host)
+    Hosts          192.0.2.9:2222                                                   
+    Observed       192.0.2.9:2222: 1. LOW SSH CBC mode ciphers offered: aes128-cbc  
+    Why            Weak algorithms.                                                 
+    Fix            Remove them from sshd_config.                                    
+    Reproduce      nmap -Pn -sV --script ssh2-enum-algos -p 2222 192.0.2.9          
+
+   LOW   TLS-001  Self-signed TLS certificate (1 host)
+    Hosts          192.0.2.9:443                                                                           
+    Observed       192.0.2.9:443: subject and issuer commonName=one.lab                                    
+    Why            Clients cannot verify the server.                                                       
+    Fix            Use a certificate from a trusted CA.                                                    
+    Reproduce      nmap -Pn -sV --script ssl-cert --script-args 'tls.servername=one.lab' -p 443 192.0.2.9  
+
+Results by host                                                                                  
+                                                                                                 
+  Host        Critical   High   Medium   Low   Info   Manual Check   Observation   Not Assessed  
+ ─────────────────────────────────────────────────────────────────────────────────────────────── 
+  192.0.2.9          0      0        2     2      0              0             0              0  
+                                                                                                 
+Hosts                                                                  
+                                                                       
+  Host        Hostname   TCP open        UDP open   UDP open|filtered  
+ ───────────────────────────────────────────────────────────────────── 
+  192.0.2.9   one.lab    22, 443, 2222   161                        0  
+                                                                       
+
+Services
+
+SSH (2)
+192.0.2.9:22
+192.0.2.9:2222
+
+Web (1)
+https://one.lab
+
+SNMP (1)
+192.0.2.9:161/udp
+

@@ -5,7 +5,7 @@
 [![Python](https://img.shields.io/badge/python-3.11%20%7C%203.12%20%7C%203.13-blue)](pyproject.toml)
 [![Licence](https://img.shields.io/badge/licence-GPL--3.0--or--later-green)](LICENSE)
 
-Report-ready PoC images from [ProbeGoblin](https://github.com/eniat/probe-goblin) and [PortGoblin](https://github.com/eniat/port-goblin) saved output. Give it the file from `--save` and it reruns each finding the way the Goblin found it (curl, testssl, nmap, netexec or smbclient, dig, or Chromium), boxes the proof, blurs secrets and saves one image per finding, ready to drop into the report. If the proof is gone, or the output now says the problem is fixed, the finding fails and no image is saved. Delete the images you don't need.
+Report-ready PoC images from [ProbeGoblin](https://github.com/eniat/probe-goblin) and [PortGoblin](https://github.com/eniat/port-goblin) saved output. Give it the file from `--save` or `--json` and it reruns each finding the way the Goblin found it (curl, testssl, nmap, netexec or smbclient, dig, or Chromium), boxes the proof, blurs secrets and saves one image per finding, ready to drop into the report. If the proof is gone, or the output now says the problem is fixed, the finding fails and no image is saved. Delete the images you don't need.
 
 > **Authorised use only.** Run EvidenceGoblin only against systems you own or have written permission to test. It sends requests to every host in the input file. See [What it sends to targets](docs/usage.md#what-it-sends-to-targets) before using it on an engagement.
 
@@ -66,10 +66,10 @@ evidencegoblin capture results.txt --issues-only --out ./client_evidence
 ```
 
 ```bash
-sudo "$(command -v evidencegoblin)" capture portgoblin_results.txt --max-hosts 3
+sudo "$(command -v evidencegoblin)" capture portgoblin_results.json --max-hosts 3
 ```
 
-- Input is ProbeGoblin's `--save` or `--json`, or PortGoblin's `--save`, single or multi-target. The format is detected from the content.
+- Input is ProbeGoblin's or PortGoblin's `--save` or `--json`, single or multi-target. The tool and format are detected from the content. PortGoblin's `--json` needs PortGoblin 0.1.1 or later.
 - Pre-flight shows the targets, how many images, which tools and a rough time estimate, then asks `Proceed? [y/N]`.
 - Images go to `evidence/<host>/<ID>_<title>.png`. The summary lists each finding as `captured`, `manual`, `failed` (with the reason) or `skipped`.
 - PortGoblin UDP findings need root. `~/.local/bin` is not on sudo's path, so call it by full path as above.

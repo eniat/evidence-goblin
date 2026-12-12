@@ -4,6 +4,19 @@ All notable changes to EvidenceGoblin are listed here. The format follows [Keep 
 
 ## [Unreleased]
 
+## [0.1.1] - 2026-12-12
+
+### Added
+
+- PortGoblin's `--json` as input, detected from the content like the other formats. It needs PortGoblin 0.1.1 or later, the first release with `--json`.
+- The JSON gives the same targets, findings, IDs and commands as PortGoblin's `--save` of the same run: one target per host address, each finding on each host:port it lists, its port and protocol from the JSON, `max_rate` kept on every nmap rerun, and each finding's SNI name from its own Reproduce.
+- Over the text, Observed is never cut, so grouped findings box exactly the problems named, and UDP findings say they are UDP.
+- Hosts with no findings, hosts that were down or excluded, run-wide results that name no host, and OK and NOT ASSESSED results are read but not evidenced, as with the text.
+
+### Fixed
+
+- Pre-flight counted nmap, netexec, smbclient, dig and Chromium captures as curl requests, so a PortGoblin run showed curl requests it would never send.
+
 ## [0.1.0] - 2026-12-12
 
 First release.
@@ -43,5 +56,6 @@ First release.
 - GitHub Actions CI on Python 3.11, 3.12 and 3.13: ruff, black and pytest.
 - Releases are built from version tags by the release workflow.
 
-[Unreleased]: https://github.com/eniat/evidence-goblin/compare/v0.1.0...HEAD
+[Unreleased]: https://github.com/eniat/evidence-goblin/compare/v0.1.1...HEAD
+[0.1.1]: https://github.com/eniat/evidence-goblin/compare/v0.1.0...v0.1.1
 [0.1.0]: https://github.com/eniat/evidence-goblin/releases/tag/v0.1.0

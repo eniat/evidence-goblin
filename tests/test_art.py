@@ -4,7 +4,7 @@ import io
 
 from rich.console import Console
 
-from evidencegoblin import art
+from evidencegoblin import __version__, art
 from evidencegoblin.cli import _plural, art_lines, banner
 
 
@@ -47,7 +47,7 @@ def test_layout_by_width():
 def test_plain_banner_when_not_a_colour_terminal():
     buffer = io.StringIO()
     banner(Console(file=buffer, width=160, color_system=None, force_terminal=False))
-    assert buffer.getvalue().strip() == "EvidenceGoblin 0.1.0 | Pics or it didn't happen"
+    assert buffer.getvalue().strip() == f"EvidenceGoblin {__version__} | Pics or it didn't happen"
 
 
 def test_art_on_a_colour_terminal():

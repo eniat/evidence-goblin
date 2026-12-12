@@ -1,0 +1,205 @@
+{
+  "tool": "PortGoblin",
+  "version": "0.1.1",
+  "schema": 1,
+  "generated": "2026-12-12T12:00:00+00:00",
+  "levels": [
+    "critical",
+    "high",
+    "medium",
+    "low",
+    "info",
+    "manual_check",
+    "observation",
+    "not_assessed",
+    "ok"
+  ],
+  "mode": "external",
+  "scope": [
+    "192.0.2.9"
+  ],
+  "excluded": [],
+  "max_rate": 50,
+  "targets": [
+    {
+      "target": "one.lab",
+      "host": "192.0.2.9",
+      "ips": [
+        "192.0.2.9"
+      ],
+      "hostnames": [
+        "one.lab"
+      ],
+      "skipped_reason": null,
+      "counts": {
+        "medium": 2,
+        "low": 2
+      },
+      "ports": [
+        {
+          "protocol": "tcp",
+          "portid": 22,
+          "state": "open",
+          "service": {
+            "name": "ssh",
+            "product": "OpenSSH",
+            "version": "9.6p1",
+            "cpes": []
+          }
+        },
+        {
+          "protocol": "tcp",
+          "portid": 443,
+          "state": "open",
+          "service": {
+            "name": "https",
+            "product": "nginx",
+            "version": "1.24.0",
+            "cpes": []
+          }
+        },
+        {
+          "protocol": "tcp",
+          "portid": 2222,
+          "state": "open",
+          "service": {
+            "name": "ssh",
+            "product": "OpenSSH",
+            "version": "9.6p1",
+            "cpes": []
+          }
+        },
+        {
+          "protocol": "udp",
+          "portid": 161,
+          "state": "open",
+          "service": {
+            "name": "snmp",
+            "product": "net-snmp",
+            "version": "5.9",
+            "cpes": []
+          }
+        }
+      ],
+      "modules": [
+        {
+          "module": "SNMP",
+          "findings": [
+            {
+              "finding_id": "SNMP-001",
+              "title": "SNMP community public readable",
+              "status": "medium",
+              "affected_url": "192.0.2.9:161",
+              "observed": "sysDescr: Linux lab 6.8.0",
+              "expected": null,
+              "why_it_matters": "The default community string gives read access to device details.",
+              "remediation": "Remove the public community.",
+              "reproduce": [
+                "sudo nmap -Pn -sV -sU --script snmp-sysdescr --script-args 'snmpcommunity=public' -p 161 192.0.2.9"
+              ],
+              "manual_steps": [],
+              "references": [],
+              "check": "snmp/snmp-community-public-readable",
+              "prefix": "SNMP",
+              "hosts": [
+                "192.0.2.9:161"
+              ],
+              "port": 161,
+              "protocol": "udp",
+              "service": "net-snmp 5.9",
+              "cves": []
+            }
+          ],
+          "tables": []
+        },
+        {
+          "module": "SSH",
+          "findings": [
+            {
+              "finding_id": "SSH-001",
+              "title": "Weak SSH algorithms offered",
+              "status": "medium",
+              "affected_url": "192.0.2.9:22",
+              "observed": "1. MEDIUM SSH 1024-bit group key exchange offered: diffie-hellman-group1-sha1",
+              "expected": null,
+              "why_it_matters": "Weak algorithms.",
+              "remediation": "Remove them from sshd_config.",
+              "reproduce": [
+                "nmap -Pn -sV --script ssh2-enum-algos -p 22 192.0.2.9"
+              ],
+              "manual_steps": [],
+              "references": [],
+              "check": "ssh-algorithms/weak-ssh-algorithms-offered",
+              "prefix": "SSH",
+              "hosts": [
+                "192.0.2.9:22",
+                "192.0.2.9:2222"
+              ],
+              "port": 22,
+              "protocol": "tcp",
+              "service": "OpenSSH 9.6p1",
+              "cves": []
+            },
+            {
+              "finding_id": "SSH-002",
+              "title": "Weak SSH algorithms offered",
+              "status": "low",
+              "affected_url": "192.0.2.9:2222",
+              "observed": "1. LOW SSH CBC mode ciphers offered: aes128-cbc",
+              "expected": null,
+              "why_it_matters": "Weak algorithms.",
+              "remediation": "Remove them from sshd_config.",
+              "reproduce": [
+                "nmap -Pn -sV --script ssh2-enum-algos -p 2222 192.0.2.9"
+              ],
+              "manual_steps": [],
+              "references": [],
+              "check": "ssh-algorithms/weak-ssh-algorithms-offered",
+              "prefix": "SSH",
+              "hosts": [
+                "192.0.2.9:22",
+                "192.0.2.9:2222"
+              ],
+              "port": 2222,
+              "protocol": "tcp",
+              "service": "OpenSSH 9.6p1",
+              "cves": []
+            }
+          ],
+          "tables": []
+        },
+        {
+          "module": "TLS",
+          "findings": [
+            {
+              "finding_id": "TLS-001",
+              "title": "Self-signed TLS certificate",
+              "status": "low",
+              "affected_url": "192.0.2.9:443",
+              "observed": "subject and issuer commonName=one.lab",
+              "expected": null,
+              "why_it_matters": "Clients cannot verify the server.",
+              "remediation": "Use a certificate from a trusted CA.",
+              "reproduce": [
+                "nmap -Pn -sV --script ssl-cert --script-args 'tls.servername=one.lab' -p 443 192.0.2.9"
+              ],
+              "manual_steps": [],
+              "references": [],
+              "check": "tls/self-signed-tls-certificate",
+              "prefix": "TLS",
+              "hosts": [
+                "192.0.2.9:443"
+              ],
+              "port": 443,
+              "protocol": "tcp",
+              "service": "nginx 1.24.0",
+              "cves": []
+            }
+          ],
+          "tables": []
+        }
+      ]
+    }
+  ],
+  "findings": []
+}

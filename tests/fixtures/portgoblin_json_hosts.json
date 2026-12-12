@@ -1,0 +1,315 @@
+{
+  "tool": "PortGoblin",
+  "version": "0.1.1",
+  "schema": 1,
+  "generated": "2026-12-12T12:00:00+00:00",
+  "levels": [
+    "critical",
+    "high",
+    "medium",
+    "low",
+    "info",
+    "manual_check",
+    "observation",
+    "not_assessed",
+    "ok"
+  ],
+  "mode": "internal",
+  "scope": [
+    "192.0.2.1",
+    "192.0.2.2",
+    "192.0.2.7",
+    "192.0.2.8"
+  ],
+  "excluded": [
+    "192.0.2.9"
+  ],
+  "max_rate": null,
+  "targets": [
+    {
+      "target": "a.lab",
+      "host": "192.0.2.1",
+      "ips": [
+        "192.0.2.1"
+      ],
+      "hostnames": [
+        "a.lab"
+      ],
+      "skipped_reason": null,
+      "counts": {
+        "low": 2
+      },
+      "ports": [
+        {
+          "protocol": "tcp",
+          "portid": 22,
+          "state": "open",
+          "service": {
+            "name": "ssh",
+            "product": "OpenSSH",
+            "version": "9.6p1",
+            "cpes": []
+          }
+        },
+        {
+          "protocol": "tcp",
+          "portid": 443,
+          "state": "open",
+          "service": {
+            "name": "https",
+            "product": "nginx",
+            "version": "1.24.0",
+            "cpes": []
+          }
+        }
+      ],
+      "modules": [
+        {
+          "module": "SSH",
+          "findings": [
+            {
+              "finding_id": "SSH-001",
+              "title": "Weak SSH algorithms offered",
+              "status": "low",
+              "affected_url": "192.0.2.1:22",
+              "observed": "1. LOW SSH CBC mode ciphers offered: aes128-cbc",
+              "expected": null,
+              "why_it_matters": "Weak algorithms.",
+              "remediation": "Remove them from sshd_config.",
+              "reproduce": [
+                "nmap -Pn -sV --script ssh2-enum-algos -p 22 192.0.2.1"
+              ],
+              "manual_steps": [],
+              "references": [],
+              "check": "ssh-algorithms/weak-ssh-algorithms-offered",
+              "prefix": "SSH",
+              "hosts": [
+                "192.0.2.1:22",
+                "192.0.2.2:22"
+              ],
+              "port": 22,
+              "protocol": "tcp",
+              "service": "OpenSSH 9.6p1",
+              "cves": []
+            }
+          ],
+          "tables": []
+        },
+        {
+          "module": "TLS",
+          "findings": [
+            {
+              "finding_id": "TLS-001",
+              "title": "Self-signed TLS certificate",
+              "status": "low",
+              "affected_url": "192.0.2.1:443",
+              "observed": "subject and issuer commonName=a.lab",
+              "expected": null,
+              "why_it_matters": "Clients cannot verify the server.",
+              "remediation": "Use a certificate from a trusted CA.",
+              "reproduce": [
+                "nmap -Pn -sV --script ssl-cert --script-args 'tls.servername=a.lab' -p 443 192.0.2.1"
+              ],
+              "manual_steps": [],
+              "references": [],
+              "check": "tls/self-signed-tls-certificate",
+              "prefix": "TLS",
+              "hosts": [
+                "192.0.2.1:443",
+                "192.0.2.2:8443"
+              ],
+              "port": 443,
+              "protocol": "tcp",
+              "service": "nginx 1.24.0",
+              "cves": []
+            }
+          ],
+          "tables": []
+        }
+      ]
+    },
+    {
+      "target": "b.lab",
+      "host": "192.0.2.2",
+      "ips": [
+        "192.0.2.2"
+      ],
+      "hostnames": [
+        "b.lab"
+      ],
+      "skipped_reason": null,
+      "counts": {
+        "low": 2,
+        "ok": 1
+      },
+      "ports": [
+        {
+          "protocol": "tcp",
+          "portid": 22,
+          "state": "open",
+          "service": {
+            "name": "ssh",
+            "product": "OpenSSH",
+            "version": "9.6p1",
+            "cpes": []
+          }
+        },
+        {
+          "protocol": "tcp",
+          "portid": 8443,
+          "state": "open",
+          "service": {
+            "name": "https",
+            "product": "nginx",
+            "version": "1.24.0",
+            "cpes": []
+          }
+        }
+      ],
+      "modules": [
+        {
+          "module": "SSH",
+          "findings": [
+            {
+              "finding_id": "SSH-001",
+              "title": "Weak SSH algorithms offered",
+              "status": "low",
+              "affected_url": "192.0.2.2:22",
+              "observed": "1. LOW SSH CBC mode ciphers offered: aes128-cbc",
+              "expected": null,
+              "why_it_matters": "Weak algorithms.",
+              "remediation": "Remove them from sshd_config.",
+              "reproduce": [
+                "nmap -Pn -sV --script ssh2-enum-algos -p 22 192.0.2.2"
+              ],
+              "manual_steps": [],
+              "references": [],
+              "check": "ssh-algorithms/weak-ssh-algorithms-offered",
+              "prefix": "SSH",
+              "hosts": [
+                "192.0.2.1:22",
+                "192.0.2.2:22"
+              ],
+              "port": 22,
+              "protocol": "tcp",
+              "service": "OpenSSH 9.6p1",
+              "cves": []
+            }
+          ],
+          "tables": []
+        },
+        {
+          "module": "TLS",
+          "findings": [
+            {
+              "finding_id": "TLS-001",
+              "title": "Self-signed TLS certificate",
+              "status": "low",
+              "affected_url": "192.0.2.2:8443",
+              "observed": "subject and issuer commonName=b.lab",
+              "expected": null,
+              "why_it_matters": "Clients cannot verify the server.",
+              "remediation": "Use a certificate from a trusted CA.",
+              "reproduce": [
+                "nmap -Pn -sV --script ssl-cert --script-args 'tls.servername=b.lab' -p 8443 192.0.2.2"
+              ],
+              "manual_steps": [],
+              "references": [],
+              "check": "tls/self-signed-tls-certificate",
+              "prefix": "TLS",
+              "hosts": [
+                "192.0.2.1:443",
+                "192.0.2.2:8443"
+              ],
+              "port": 8443,
+              "protocol": "tcp",
+              "service": "nginx 1.24.0",
+              "cves": []
+            },
+            {
+              "finding_id": "TLS-002",
+              "title": "TLS 1.0 offered",
+              "status": "ok",
+              "affected_url": "192.0.2.2:8443",
+              "observed": "TLSv1.0 not offered",
+              "expected": null,
+              "why_it_matters": "Check passed.",
+              "remediation": null,
+              "reproduce": [],
+              "manual_steps": [],
+              "references": [],
+              "check": "tls/tls-1-0-offered",
+              "prefix": "TLS",
+              "hosts": [
+                "192.0.2.2:8443"
+              ],
+              "port": 8443,
+              "protocol": "tcp",
+              "service": "nginx 1.24.0",
+              "cves": []
+            }
+          ],
+          "tables": []
+        }
+      ]
+    },
+    {
+      "target": "192.0.2.7",
+      "host": "192.0.2.7",
+      "ips": [
+        "192.0.2.7"
+      ],
+      "hostnames": [],
+      "skipped_reason": "no reply to host discovery",
+      "counts": {},
+      "ports": [],
+      "modules": []
+    },
+    {
+      "target": "192.0.2.8",
+      "host": "192.0.2.8",
+      "ips": [
+        "192.0.2.8"
+      ],
+      "hostnames": [],
+      "skipped_reason": "no reply to host discovery",
+      "counts": {},
+      "ports": [],
+      "modules": []
+    },
+    {
+      "target": "192.0.2.9",
+      "host": "192.0.2.9",
+      "ips": [
+        "192.0.2.9"
+      ],
+      "hostnames": [],
+      "skipped_reason": "excluded (--exclude)",
+      "counts": {},
+      "ports": [],
+      "modules": []
+    }
+  ],
+  "findings": [
+    {
+      "finding_id": "VER-001",
+      "title": "CISA KEV",
+      "status": "not_assessed",
+      "affected_url": "",
+      "observed": "Not assessed: could not load (offline)",
+      "expected": null,
+      "why_it_matters": "Known exploited vulnerabilities could not be checked.",
+      "remediation": null,
+      "reproduce": [],
+      "manual_steps": [],
+      "references": [],
+      "check": "intelligence/cisa-kev",
+      "prefix": "VER",
+      "hosts": [],
+      "port": null,
+      "protocol": null,
+      "service": null,
+      "cves": []
+    }
+  ]
+}

@@ -175,7 +175,9 @@ def banner(out: Console | None = None) -> None:
 
 @app.command()
 def capture(
-    files: list[Path] = typer.Argument(..., help="ProbeGoblin or PortGoblin --save output."),
+    files: list[Path] = typer.Argument(
+        ..., help="ProbeGoblin or PortGoblin --save or --json output."
+    ),
     issues_only: bool = typer.Option(
         False, "--issues-only", help="Only CRITICAL to INFO (no MANUAL CHECK or OBSERVATION)."
     ),
@@ -256,7 +258,7 @@ def preflight(work: Plan, settings: Settings, existing: list[Capture]) -> None:
     if bare:
         shown = ", ".join(bare[:12]) + (f" (+{len(bare) - 12} more)" if len(bare) > 12 else "")
         grid.add_row("Hosts", f"{len(bare)}: {shown}")
-    requests = sum(c.requests for c in work.captures)
+    requests = sum(c.requests for c in work.captures if c.rule.runner == "curl")
     grid.add_row(
         "Captures",
         f"{len(work.captures)} images from "

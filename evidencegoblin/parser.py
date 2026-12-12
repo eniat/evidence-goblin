@@ -123,9 +123,13 @@ STATUS_BY_VALUE = {status.value: status for status in Status}
 
 
 def _parse_json(document, source: str) -> ParseResult:
-    if not isinstance(document, dict) or document.get("tool") != "ProbeGoblin":
+    tool = document.get("tool") if isinstance(document, dict) else None
+    if tool == "PortGoblin":
+        return _parse_port_json(document, source)
+    if tool != "ProbeGoblin":
         result = ParseResult(tool="unknown")
-        result.problems.append(ParseProblem(source, 1, "JSON that is not ProbeGoblin --json"))
+        message = "JSON that is not ProbeGoblin or PortGoblin --json"
+        result.problems.append(ParseProblem(source, 1, message))
         return result
     result = ParseResult(tool="probegoblin")
     if document.get("schema") != 1:
@@ -177,6 +181,74 @@ def _json_target(item: dict, source: str) -> Target:
                 setattr(finding, attr, str(data.get(key) or ""))
             target.findings.append(finding)
     return target
+
+
+# PortGoblin --json (0.1.1 and later, schema 1): ProbeGoblin's layout, one target per host and
+# one finding per host:port, with that host's own Observed lines and Reproduce commands.
+
+
+def _parse_port_json(document: dict, source: str) -> ParseResult:
+    """The same targets and findings as the PortGoblin text parser gives for the same run. Hosts
+    with no findings, skipped hosts (down or excluded) and run-wide findings that name no host
+    are left out, as the --save text has none of them."""
+    result = ParseResult(tool="portgoblin")
+    if document.get("schema") != 1:
+        message = f"PortGoblin JSON schema {document.get('schema')!r} (read as schema 1)"
+        result.problems.append(ParseProblem(source, 1, message))
+    rate = document.get("max_rate")
+    max_rate = rate if type(rate) is int and rate > 0 else None
+    for number, item in enumerate(document.get("targets") or [], start=1):
+        try:
+            target = _port_json_target(item, source, max_rate)
+        except (AttributeError, KeyError, TypeError, ValueError) as exc:
+            result.problems.append(ParseProblem(source, 1, f"target {number}: {exc!r}"))
+            continue
+        if target is not None and target.findings:
+            result.targets.append(target)
+    result.targets.sort(key=lambda t: _address_key(t.host))  # address order, as the text
+    if not result.targets and not result.problems:
+        result.problems.append(ParseProblem(source, 1, "no PortGoblin findings in the JSON"))
+    return result
+
+
+def _port_json_target(item: dict, source: str, max_rate: int | None) -> Target | None:
+    if item.get("skipped_reason"):
+        return None
+    address = str(item["host"]).strip("[]")
+    target = Target(url=address, host=address, ips=[address], source=source, max_rate=max_rate)
+    for module in item.get("modules") or []:
+        for data in module.get("findings") or []:
+            target.findings.append(_port_json_finding(data, address, source))
+    return target
+
+
+def _port_json_finding(data: dict, address: str, source: str) -> Finding:
+    status = STATUS_BY_VALUE.get(str(data.get("status")))
+    if status is None:
+        raise ValueError(f"unknown status {data.get('status')!r}")
+    port = data.get("port")
+    if port is not None and (type(port) is not int or not 0 < port < 65536):
+        raise ValueError(f"port {port!r}")
+    scheme = "udp" if data.get("protocol") == "udp" else "tcp"
+    host = f"[{address}]" if ":" in address else address
+    observed = [line.strip() for line in str(data.get("observed") or "").splitlines()]
+    observed = [line for line in observed if line]
+    return Finding(
+        tool="portgoblin",
+        module="PortGoblin",
+        finding_id=str(data.get("finding_id") or ""),
+        title=str(data["title"]),
+        status=status,
+        line=1,
+        url=f"{scheme}://{host}:{port}" if port else f"{scheme}://{host}",
+        observed=Field(observed, " ".join(observed)),  # never cut: the JSON has every line
+        why=str(data.get("why_it_matters") or ""),
+        fix=str(data.get("remediation") or ""),
+        reproduce=_strings(data.get("reproduce")),
+        manual=_strings(data.get("manual_steps")),
+        refs=_strings(data.get("references")),
+        source=source,
+    )
 
 
 def _width(lines: list[str]) -> int:

@@ -27,10 +27,15 @@ sudo evidencegoblin capture portgoblin_results.txt --max-hosts 3
 ```
 
 ```bash
+sudo evidencegoblin capture portgoblin_results.json --max-hosts 3
+```
+
+```bash
 evidencegoblin capture results.txt --cookie "session=<value>" --header "X-Pentest: <value>"
 ```
 
-- Input is the text file from ProbeGoblin's or PortGoblin's `--save`, or ProbeGoblin's `--json`. The tool and format are detected from the content, one file can hold several targets, and several files can be given at once.
+- Input is the text file from ProbeGoblin's or PortGoblin's `--save`, or the JSON from either one's `--json` (PortGoblin 0.1.1 or later). The tool and format are detected from the content, one file can hold several targets, and several files can be given at once.
+- PortGoblin's `--json` gives the same findings, IDs and commands as its `--save` of the same run, with two gains: Observed is never cut (`+N more`), so grouped findings box exactly the problems named, and UDP findings say they are UDP. Hosts with no findings, hosts that were down or excluded, and run-wide results that name no host are left out, as the text has none of them. `max_rate` is kept on every nmap rerun, and each finding's SNI name comes from its own Reproduce.
 - Multi-target and multi-host saves are read from their `Findings across N targets` or `Findings across N hosts` section only. Each finding is expanded to one entry per target or host:port, with that one's own level, Observed and Reproduce. IDs there are numbered across the run. Single-target and single-host saves, and saves from older versions, read as before.
 - A block that can't be parsed is reported with its file and line number; the rest carries on.
 - The pre-flight panel shows the targets, how many images, which tools and a rough time estimate, then asks `Proceed? [y/N]`.
@@ -64,7 +69,7 @@ evidencegoblin capture results.txt --cookie "session=<value>" --header "X-Pentes
 - Files are read with a byte range and a 16 KB cap, never downloaded in full. A heap dump is checked with `HEAD`.
 - testssl: one run per flag group per IP, with `--color 0 --warnings batch --quiet` and only the flag the findings need. 10 minutes each.
 - Chromium: only the target's own hosts. Third-party scripts, styles and fonts are blocked, so pages can look unstyled. The clickjacking PoC page is served by Playwright itself, not a local server. Chromium's Local Network Access checks are turned off so internal targets can be framed.
-- nmap: PortGoblin's own command, NSE scripts and script arguments, one host and port at a time, 5 minutes each. UDP scans need root. TLS scripts send the SNI name PortGoblin sent (`--script-args tls.servername=<name>`, taken from its Reproduce only if it is a plain DNS name). When the save shows a `Max rate`, every nmap rerun adds `--max-rate N`; PortGoblin's timing template and min-rate are not copied.
+- nmap: PortGoblin's own command, NSE scripts and script arguments, one host and port at a time, 5 minutes each. UDP scans need root. TLS scripts send the SNI name PortGoblin sent (`--script-args tls.servername=<name>`, taken from its Reproduce only if it is a plain DNS name). When the save shows a `Max rate` (or the JSON has `max_rate`), every nmap rerun adds `--max-rate N`; PortGoblin's timing template and min-rate are not copied.
 - dig: one DNS query for a third-party script host that no longer resolves. Nothing is sent to that host.
 - netexec or smbclient: PortGoblin's exact share listing call. netexec is used only if its `smb --help` offers `--file-write-check` (the build that lists shares without writing to them).
 - The same probe values the Goblins used: ProbeGoblin's four CORS probe origins (rebuilt from the target host, never copied from the file), `probegoblin.invalid` for Host header tests, and the minimal GraphQL query for the query type name.
@@ -129,8 +134,12 @@ python tests/fixtures/make_probegoblin_estate_sample.py
 python tests/fixtures/make_probegoblin_verified_sample.py
 ```
 
+```bash
+PYTHONPATH=/path/to/port-goblin python tests/fixtures/make_portgoblin_json_samples.py
+```
+
 - New rules: see [Adding a rule](rules.md#adding-a-rule).
-- The parser fixtures are anonymised to `example.com`, `192.0.2.x` and `198.51.100.x`. The scripts rebuild them in the layout the Goblins' renderers print; the estate and verified scripts also write the matching `--json`. `portgoblin_multihost_sample.txt` is a real PortGoblin 0.2.0 save of four lab hosts and is kept as saved.
+- The parser fixtures are anonymised to `example.com`, `192.0.2.x` and `198.51.100.x`. The scripts rebuild them in the layout the Goblins' renderers print; the estate and verified scripts also write the matching `--json`. `portgoblin_multihost_sample.txt` is a real PortGoblin 0.2.0 save of four lab hosts and is kept as saved. `portgoblin_sample_report.txt` and `.json` are PortGoblin 0.1.1's own `docs/sample-report` pair from one run. `make_portgoblin_json_samples.py` builds more text and JSON pairs with PortGoblin's own code, so it needs PortGoblin 0.1.1 or later on `PYTHONPATH`.
 - `tests/test_catalogue.py` checks every ProbeGoblin finding title has a rule; `tests/test_portgoblin.py` does the same for PortGoblin.
 - Browser tests are skipped when Chromium is not available.
 - Releases: set `__version__` in `evidencegoblin/__init__.py` (the only place the version is kept), move the notes under `[Unreleased]` in `CHANGELOG.md` into a dated section for that version, then push a `vX.Y.Z` tag. The release workflow checks the tag matches the version, runs the tests, builds the package and publishes a GitHub release with that CHANGELOG section as its notes.
