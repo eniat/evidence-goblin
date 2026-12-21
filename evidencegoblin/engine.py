@@ -71,6 +71,7 @@ class Capture:
     values: dict
     finding_values: dict[int, dict] = field(default_factory=dict)  # id(finding) -> values
     path: Path = Path()
+    part: str = ""  # one of several images for one finding, such as one library or URL
 
     @property
     def id_label(self) -> str:
@@ -83,6 +84,8 @@ class Capture:
     def title(self) -> str:
         if len(self.findings) > 1 and self.rule.group_title:
             return fill(self.rule.group_title, self.values)
+        if self.part:
+            return f"{self.findings[0].title}: {self.part}"
         return self.findings[0].title
 
     @property
@@ -239,14 +242,16 @@ def plan(parsed: list[ParseResult], settings: Settings) -> Plan:
                         reason = f"over --max-hosts {settings.max_hosts}"
                         result.outcomes.append(Outcome(finding, target, Result.SKIPPED, reason))
                         continue
-                outcome = _plan_one(finding, target, settings, groups)
-                if outcome:
-                    result.outcomes.append(outcome)
+                result.outcomes += _plan_one(finding, target, settings, groups)
     result.captures = list(groups.values())
     used: set[Path] = set()
     for capture in result.captures:
         folder = settings.out_dir / re.sub(r"[^A-Za-z0-9._-]", "_", capture.target.host)
-        stem = f"{capture.id_label}_{slug(capture.title)}"
+        stem = f"{capture.id_label}_{slug(capture.findings[0].title)}"
+        if len(capture.findings) > 1 and capture.rule.group_title:
+            stem = f"{capture.id_label}_{slug(capture.title)}"
+        if capture.part:
+            stem += f"_{slug(capture.part)[:40].rstrip('-')}"
         path = folder / f"{stem}.png"
         number = 2
         while path in used:
@@ -259,21 +264,52 @@ def plan(parsed: list[ParseResult], settings: Settings) -> Plan:
 
 def _plan_one(
     finding: Finding, target: Target, settings: Settings, groups: dict[tuple, Capture]
-) -> Outcome | None:
+) -> list[Outcome]:
     found = find_rule(finding)
     if found is None:
-        return Outcome(finding, target, Result.SKIPPED, "no capture rule for this finding yet")
+        return [Outcome(finding, target, Result.SKIPPED, "no capture rule for this finding yet")]
     rule, match = found
     if rule.kind == MANUAL:
-        return Outcome(finding, target, Result.MANUAL, rule.reason)
+        return [Outcome(finding, target, Result.MANUAL, rule.reason)]
     if rule.kind == SKIP:
-        return Outcome(finding, target, Result.SKIPPED, rule.reason)
+        return [Outcome(finding, target, Result.SKIPPED, rule.reason)]
     values = base_values(finding, target, match)
     try:
         if rule.values:
             values.update(rule.values(finding, target))
     except Unsupported as exc:
-        return Outcome(finding, target, exc.result, exc.reason)
+        return [Outcome(finding, target, exc.result, exc.reason)]
+    if "parts" not in values:
+        outcome = _admit(rule, finding, target, settings, values, groups)
+        return [outcome] if outcome else []
+    # One finding, several images: each part names its own rule and values.
+    outcomes = []
+    for part in values["parts"]:
+        label = part["part"]
+        if part["rule"].kind in (MANUAL, SKIP):
+            result = Result.MANUAL if part["rule"].kind == MANUAL else Result.SKIPPED
+            reason = part["values"].get("reason") or part["rule"].reason
+            outcomes.append(Outcome(finding, target, result, f"{label}: {reason}"))
+            continue
+        local = {**values, **part["values"], "part": label}
+        local.pop("parts")
+        outcome = _admit(part["rule"], finding, target, settings, local, groups, label)
+        if outcome:
+            outcome.reason = f"{label}: {outcome.reason}"
+            outcomes.append(outcome)
+    return outcomes
+
+
+def _admit(
+    rule: Rule,
+    finding: Finding,
+    target: Target,
+    settings: Settings,
+    values: dict,
+    groups: dict[tuple, Capture],
+    part: str = "",
+) -> Outcome | None:
+    """Queue the capture, or the outcome that says why it cannot run."""
     if rule.urls:
         urls = [u for u in values.get(rule.urls, []) if in_scope(u, target)]
         if not urls:
@@ -293,9 +329,12 @@ def _plan_one(
     if rule.root and os.geteuid() != 0:
         reason = "UDP scan needs root; run evidencegoblin with sudo"
         return Outcome(finding, target, Result.FAILED, reason)
-    key = (id(target), fill(rule.group, values)) if rule.group else (id(finding),)
+    if part:
+        key: tuple = (id(finding), part)
+    else:
+        key = (id(target), fill(rule.group, values)) if rule.group else (id(finding),)
     if key not in groups:
-        groups[key] = Capture(rule, target, [], values)
+        groups[key] = Capture(rule, target, [], values, part=part)
     groups[key].findings.append(finding)
     groups[key].finding_values[id(finding)] = values
     return None
@@ -457,6 +496,7 @@ class Executor:
 
     def _blur(self, capture: Capture) -> list[re.Pattern]:
         extra = [re.compile(p) for p in capture.rule.blur]
+        extra += [re.compile(p) for p in capture.values.get("blur", [])]  # secrets from Observed
         extra += [re.compile(f"({re.escape(v)})") for v in self.settings.headers.values() if v]
         return extra
 
@@ -477,8 +517,8 @@ class Executor:
             for wanted in rule.arg_boxes:
                 filled = fill(wanted, values)
                 boxes += [spans[i] for i, part in enumerate(result.argv) if part == filled]
-            if rule.grep:
-                literal = fill(rule.grep, values)
+            literal = fill(rule.grep, values) if rule.grep else ""
+            if literal:
                 lines = grep_fixed(result.text, literal, rule.grep_ignore_case)
                 command += " | " + display(grep_command(literal, rule.grep_ignore_case))[0]
                 if not lines:
@@ -504,6 +544,8 @@ class Executor:
             blurs = blur_spans(command, self._blur(capture))
             sections.append((Line(command, merge(boxes), blurs, kind="command"), output))
         missing, signature = self.check(capture, sections)
+        for text in values.get("captions", []):
+            sections[-1][1].append(Line(f"# {text}", kind="caption"))
         if rule.body_lines is not None:
             head, output = sections[-1]
             sections[-1] = (head, cut_body(output, rule.body_lines))
@@ -707,8 +749,9 @@ def _run_all(
         try:
             produced = executor.run(capture)
         except CaptureFailed as exc:
+            reason = f"{capture.part}: {exc}" if capture.part else str(exc)
             outcomes += [
-                Outcome(f, capture.target, Result.FAILED, str(exc)) for f in capture.findings
+                Outcome(f, capture.target, Result.FAILED, reason) for f in capture.findings
             ]
             continue
         except OSError as exc:  # font missing or image not writable
@@ -727,6 +770,7 @@ def _run_all(
         for finding in capture.findings:
             if id(finding) in produced.missing:
                 reason = produced.missing[id(finding)]
+                reason = f"{capture.part}: {reason}" if capture.part else reason
                 outcomes.append(Outcome(finding, capture.target, Result.FAILED, reason))
             else:
                 outcomes.append(
@@ -734,7 +778,7 @@ def _run_all(
                         finding,
                         capture.target,
                         Result.CAPTURED,
-                        produced.note,
+                        "; ".join(filter(None, [capture.part, produced.note])),
                         produced.files[0],
                         produced.files[1:],
                     )

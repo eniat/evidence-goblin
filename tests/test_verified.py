@@ -86,7 +86,8 @@ def test_second_check_lines_are_not_advisory_lines():
     entries = findings()["JS-001"].observed.entries
     assert entries[0] == "Detected by version banner"
     assert entries[2].startswith("Confirmed: Version banner found again: /*! jQuery")
-    assert [e.split()[0] for e in entries[3:]] == ["CVE-2020-11022", "CVE-2019-11358"]
+    assert [e.split()[0] for e in entries[3:]] == ["CVE-2020-11022", "Passing", "CVE-2019-11358"]
+    assert entries == findings(JSON)["JS-001"].observed.entries  # the summary is its own line
 
 
 def test_text_and_json_give_the_same_checked_lines():

@@ -1,0 +1,255 @@
+{
+  "tool": "ProbeGoblin",
+  "version": "0.3.0",
+  "schema": 1,
+  "generated": "2026-12-01T10:00:00+00:00",
+  "levels": [
+    "critical",
+    "high",
+    "medium",
+    "low",
+    "info",
+    "manual_check",
+    "observation",
+    "not_assessed",
+    "ok"
+  ],
+  "login": null,
+  "proxy": null,
+  "targets": [
+    {
+      "target": "https://app.example.com/",
+      "host": "app.example.com",
+      "ips": [
+        "192.0.2.10"
+      ],
+      "cdn": null,
+      "pinned_ip": null,
+      "skipped_reason": null,
+      "tech_summary": [
+        "nginx 1.24.0"
+      ],
+      "waf_summary": null,
+      "tls_summary": "TLSv1.2, TLSv1.3",
+      "requests_sent": 40,
+      "pages_browsed": 0,
+      "blocked": 0,
+      "duration": 61.0,
+      "modules": [
+        {
+          "module": "CookieGoblin",
+          "findings": [
+            {
+              "finding_id": "COO-001",
+              "module": "CookieGoblin",
+              "title": "Session token in URL",
+              "status": "medium",
+              "affected_url": "https://app.example.com/",
+              "observed": "jsessionid=8F3A...(32 chars) in link on https://app.example.com/\njsessionid=8F3A...(32 chars) in redirect Location on https://app.example.com/account/settings/notifications/preferences?tab=email&view=full&sort=newest\nPHPSESSID=q1w2...(26 chars) in form action on https://app.example.com/checkout\nsid=Zx9Y...(24 chars) in request made by the browser on https://app.example.com/\njsessionid=8F3A...(32 chars) in link on https://app.example.com/catalog\nand 2 more",
+              "expected": null,
+              "why_it_matters": "A session token in a URL leaks through logs, history and Referer headers.",
+              "remediation": null,
+              "reproduce": [
+                "curl -s -D - 'https://app.example.com/' | grep -oiE \"[;?&](jsessionid|phpsessid|aspsessionid[a-z]*|sessionid|session_id|sessid|sid|cfid|cftoken)=[^&#\\\"' <>]+\""
+              ],
+              "manual_steps": [],
+              "references": []
+            },
+            {
+              "finding_id": "COO-002",
+              "module": "CookieGoblin",
+              "title": "Password field allows autocomplete",
+              "status": "info",
+              "affected_url": "https://app.example.com/login",
+              "observed": "Password field password: no autocomplete\nPassword field confirm: autocomplete=\"on\" (form autocomplete=\"on\")",
+              "expected": null,
+              "why_it_matters": "A browser may store the password on a shared computer.",
+              "remediation": null,
+              "reproduce": [
+                "curl -s 'https://app.example.com/login' | grep -ioE '<input[^>]*type=.?password[^>]*>'"
+              ],
+              "manual_steps": [],
+              "references": []
+            }
+          ],
+          "tables": [],
+          "not_assessed_reason": null
+        },
+        {
+          "module": "RedirectGoblin",
+          "findings": [
+            {
+              "finding_id": "RED-001",
+              "module": "RedirectGoblin",
+              "title": "Basic authentication over unencrypted HTTP",
+              "status": "high",
+              "affected_url": "http://app.example.com/admin/",
+              "observed": "401 with WWW-Authenticate: Basic on http://app.example.com/admin/, http://app.example.com/reports/, http://app.example.com/backup/, http://app.example.com/status/, http://app.example.com/metrics/, and 3 more",
+              "expected": null,
+              "why_it_matters": "Basic credentials cross the network in the clear, base64 encoded.",
+              "remediation": null,
+              "reproduce": [
+                "curl -sI 'http://app.example.com/admin/' | grep -i '^www-authenticate'"
+              ],
+              "manual_steps": [],
+              "references": []
+            },
+            {
+              "finding_id": "RED-002",
+              "module": "RedirectGoblin",
+              "title": "Digest authentication over unencrypted HTTP",
+              "status": "medium",
+              "affected_url": "http://app.example.com/dav/",
+              "observed": "401 with WWW-Authenticate: Digest on http://app.example.com/dav/",
+              "expected": null,
+              "why_it_matters": "Digest exchanges can be captured and cracked offline.",
+              "remediation": null,
+              "reproduce": [
+                "curl -sI 'http://app.example.com/dav/' | grep -i '^www-authenticate'"
+              ],
+              "manual_steps": [],
+              "references": []
+            }
+          ],
+          "tables": [],
+          "not_assessed_reason": null
+        },
+        {
+          "module": "HeaderGoblin",
+          "findings": [
+            {
+              "finding_id": "HDR-001",
+              "module": "HeaderGoblin",
+              "title": "Insufficient site isolation against Spectre",
+              "status": "low",
+              "affected_url": "https://app.example.com/",
+              "observed": "1. Cross-Origin-Opener-Policy not set\n2. Cross-Origin-Embedder-Policy is unsafe-none, not require-corp or credentialless\n3. Cross-Origin-Resource-Policy not set",
+              "expected": null,
+              "why_it_matters": "Without these headers the page shares a process with other sites.",
+              "remediation": null,
+              "reproduce": [
+                "curl -sI -L 'https://app.example.com/' | grep -iE '^cross-origin-(opener|embedder|resource)-policy'"
+              ],
+              "manual_steps": [],
+              "references": []
+            }
+          ],
+          "tables": [],
+          "not_assessed_reason": null
+        },
+        {
+          "module": "GradeGoblin",
+          "findings": [
+            {
+              "finding_id": "GRD-001",
+              "module": "GradeGoblin",
+              "title": "Header grade",
+              "status": "observation",
+              "affected_url": "https://app.example.com/",
+              "observed": "Grade C (55/100): CSP not enforced, HSTS max-age below one year",
+              "expected": null,
+              "why_it_matters": "A summary of the header findings.",
+              "remediation": null,
+              "reproduce": [],
+              "manual_steps": [],
+              "references": []
+            }
+          ],
+          "tables": [],
+          "not_assessed_reason": null
+        },
+        {
+          "module": "LeakGoblin",
+          "findings": [
+            {
+              "finding_id": "LEK-001",
+              "module": "LeakGoblin",
+              "title": "JWT in headers",
+              "status": "high",
+              "affected_url": "https://app.example.com/api/session",
+              "observed": "JWT eyJh...(164 chars) in X-Auth-Token header on https://app.example.com/api/session\nJWT eyJh...(171 chars) in X-Refresh-Token header on https://app.example.com/api/session\nJWT eyJh...(164 chars) in X-Auth-Token header on https://app.example.com/api/profile\nJWT eyJh...(158 chars) in X-Auth-Token header on https://app.example.com/api/v2/customers/00000000-0000-0000-0000-000000000042/payment-methods/default\nJWT eyJh...(160 chars) in X-Auth-Token header on https://app.example.com/api/orders\nand 6 more on other URLs",
+              "expected": null,
+              "why_it_matters": "A token in a response can be replayed by anyone who sees it.",
+              "remediation": null,
+              "reproduce": [
+                "curl -s -o /dev/null -D - 'https://app.example.com/api/session'"
+              ],
+              "manual_steps": [],
+              "references": []
+            },
+            {
+              "finding_id": "LEK-002",
+              "module": "LeakGoblin",
+              "title": "AWS access key ID in JavaScript",
+              "status": "high",
+              "affected_url": "https://app.example.com/static/js/app.js",
+              "observed": "AWS access key ID AKIA...(20 chars) in line 12 on https://app.example.com/static/js/app.js\nAWS access key ID AKIA...(20 chars) in line 40 on https://app.example.com/static/js/app.js\nAWS access key ID ASIA...(20 chars) in line 3 on https://app.example.com/static/js/vendor.js",
+              "expected": null,
+              "why_it_matters": "A cloud key in public JavaScript can be used by anyone.",
+              "remediation": null,
+              "reproduce": [
+                "curl -s 'https://app.example.com/static/js/app.js' | grep -n 'AKIA'"
+              ],
+              "manual_steps": [],
+              "references": []
+            }
+          ],
+          "tables": [],
+          "not_assessed_reason": null
+        },
+        {
+          "module": "JSGoblin",
+          "findings": [
+            {
+              "finding_id": "JS-001",
+              "module": "JSGoblin",
+              "title": "Outdated JavaScript libraries",
+              "status": "high",
+              "affected_url": "https://app.example.com/",
+              "observed": "jQuery 1.12.4 in /static/js/jquery.min.js (latest 3.7.1, fixed in 3.5.0)\n  CVE-2020-11022  MEDIUM 6.1  Passing HTML from untrusted sources to jQuery's DOM manipulation methods may execute untrusted code\n  CVE-2020-11023  MEDIUM 6.1  Passing HTML containing option elements may execute untrusted code\n  CVE-2019-11358  MEDIUM 6.1  Prototype pollution in jQuery.extend\n  and 2 more (see the JavaScript library CVEs table)\nLodash 4.17.15 in https://cdn.example.net/lodash/4.17.15/lodash.min.js (latest 4.17.21, fixed in 4.17.21)\n  CVE-2021-23337  HIGH 7.2  Command injection via template\n  GHSA-29mw-wpgm-hmr9  MEDIUM 5.3  Regular expression denial of service in toNumber\nMoment.js 2.29.1 in /static/js/moment.min.js (latest 2.30.1, fixed in 2.29.4)\n  CVE-2022-31129  HIGH 7.5  Inefficient parsing algorithm in string-to-date parsing\nAngularJS 1.8.2 in / (latest 1.8.3, end of life)\n  No CVE (RetireJS)  LOW  Regular expression denial of service in angular.copy\nHandlebars 4.7.7 in /static/js/handlebars.min.js (latest 4.7.8, no known CVEs)\nBootstrap 4.6.0 in /lib/bootstrap/4.6.0/js/bootstrap.min.js (latest 5.3.3, no known CVEs, version unconfirmed)",
+              "expected": null,
+              "why_it_matters": "Old library versions miss security fixes; some have published advisories.",
+              "remediation": null,
+              "reproduce": [
+                "curl -s 'https://app.example.com/static/js/jquery.min.js' | grep -oF '/*! jQuery v1.12.4 | (c) jQuery Foundation | jquery.org/license */'",
+                "curl -s 'https://cdn.example.net/lodash/4.17.15/lodash.min.js' | grep -oF \"var VERSION = '4.17.15';\"",
+                "curl -s 'https://app.example.com/static/js/moment.min.js' | sha1sum  # expect ebcc5f87ea74bfb6ff7e0f3d566f1d0956a27ac8",
+                "Open https://app.example.com/ in a private window with extensions off and run in the DevTools console (top frame selected): angular.version.full (typeof angular should not be 'undefined')",
+                "curl -s 'https://app.example.com/static/js/handlebars.min.js' | grep -oF 'Handlebars.VERSION=\"4.7.7\"'",
+                "curl -s 'https://app.example.com/lib/bootstrap/4.6.0/js/bootstrap.min.js' | head -c 400"
+              ],
+              "manual_steps": [],
+              "references": [],
+              "markdown": "| Library | Version | File | Facts | Advisory | Level |\n|---|---|---|---|---|---|\n| jQuery | 1.12.4 | /static/js/jquery.min.js | latest 3.7.1, fixed in 3.5.0 | CVE-2020-11022 | MEDIUM |\n"
+            }
+          ],
+          "tables": [
+            {
+              "title": "JavaScript library CVEs",
+              "columns": [
+                "Library",
+                "Advisory",
+                "Level",
+                "CVSS",
+                "Fixed in"
+              ],
+              "rows": [
+                [
+                  "jQuery 1.12.4",
+                  "CVE-2020-11022",
+                  "MEDIUM",
+                  "6.1",
+                  "3.5.0"
+                ]
+              ],
+              "caption": null
+            }
+          ],
+          "not_assessed_reason": null
+        }
+      ],
+      "skipped_urls": [],
+      "interrupted": false
+    }
+  ]
+}

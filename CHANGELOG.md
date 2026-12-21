@@ -4,6 +4,20 @@ All notable changes to EvidenceGoblin are listed here. The format follows [Keep 
 
 ## [Unreleased]
 
+## [0.1.2] - 2026-12-20
+
+### Added
+
+- ProbeGoblin 0.1.0 to 0.1.3 findings: `Password field allows autocomplete` (each listed password input boxed), `Session token in URL` (token names boxed, values blurred in the output and the command), `Basic authentication over unencrypted HTTP` and `Digest authentication over unencrypted HTTP` (the `WWW-Authenticate` line of each listed URL), and `Insufficient site isolation against Spectre` (wrong values boxed, missing headers captioned). `Header grade` gets no image.
+- Grouped secrets (ProbeGoblin 0.1.2): one image per listed URL, up to 3, with every value for that URL boxed and blurred in its line or header.
+- `Outdated JavaScript libraries` (ProbeGoblin 0.1.3): one image per library from its own Reproduce command, named `<name>_<library>.png`; third-party, runtime and URL-path versions are manual. ProbeGoblin's new `markdown` field and CVE table in `--json` are read without error and not evidenced.
+- One finding can now give several images; the summary names the library or URL of each.
+
+### Changed
+
+- Saved text is split into ProbeGoblin's own Observed lines by how rich wraps: a row starts a new line when it is indented or its first word would have fitted on the row before.
+- Pre-flight counts each finding once when it gives several images.
+
 ## [0.1.1] - 2026-12-12
 
 ### Added
@@ -56,6 +70,7 @@ First release.
 - GitHub Actions CI on Python 3.11, 3.12 and 3.13: ruff, black and pytest.
 - Releases are built from version tags by the release workflow.
 
-[Unreleased]: https://github.com/eniat/evidence-goblin/compare/v0.1.1...HEAD
+[Unreleased]: https://github.com/eniat/evidence-goblin/compare/v0.1.2...HEAD
+[0.1.2]: https://github.com/eniat/evidence-goblin/compare/v0.1.1...v0.1.2
 [0.1.1]: https://github.com/eniat/evidence-goblin/compare/v0.1.0...v0.1.1
 [0.1.0]: https://github.com/eniat/evidence-goblin/releases/tag/v0.1.0

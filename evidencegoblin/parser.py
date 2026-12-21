@@ -43,7 +43,7 @@ NUMBERED = re.compile(r"^(\d+)\. (.*)$")
 # (detection, the text matched, the second check), advisory lines and BEAST cipher lines.
 OBSERVED_START = re.compile(
     r"^(?:Detected |Matched in |Unconfirmed: |Confirmed: |Not confirmed: |testssl [A-Z]+: "
-    r"|CBC ciphers on |and \d+ more$"
+    r"|CBC ciphers on |and \d+ more(?:$| \(see )|No CVE \(RetireJS\) "
     r"|(?:CVE-\d{4}-\d+|GHSA(?:-[0-9a-z]{4}){3}|[A-Z]+-\d{4}-[\w.-]+)(?: {2}|$))"
 )
 STATUS_BY_LABEL = {status.label: status for status in Status}
@@ -463,7 +463,7 @@ class _ProbeParser:
         if name == "URL":
             finding.url = "".join(parts)
         elif name == "Observed":
-            entries = self._entries(parts, raw, OBSERVED_START.match, column)
+            entries = self._observed_entries(parts, raw, column)
             finding.observed = Field(parts, _join(parts, raw, self.width, column), entries=entries)
         elif name in ("Expected", "Why", "Fix"):
             text = _join(parts, raw, self.width, column)
@@ -482,6 +482,25 @@ class _ProbeParser:
         entries: list[tuple[list[str], list[str]]] = []
         for index, part in enumerate(parts):
             if not entries or starts_entry(part):
+                entries.append(([part], [raw[index]]))
+            else:
+                entries[-1][0].append(part)
+                entries[-1][1].append(raw[index])
+        return [_join(p, r, self.width, column) for p, r in entries]
+
+    def _observed_entries(self, parts: list[str], raw: list[str], column: int) -> list[str]:
+        """ProbeGoblin's own Observed lines, rejoined from their wrapped rows. A row starts a
+        new line when it is indented in the cell, starts like a known line, or its first word
+        would have fitted on the row before: rich only moves a word that does not fit."""
+        cell = self.width - column
+        entries: list[tuple[list[str], list[str]]] = []
+        for index, part in enumerate(parts):
+            new = not entries or bool(OBSERVED_START.match(part))
+            if not new:
+                indented = raw[index][column : column + 1] == " "
+                before = len(raw[index - 1][column:].rstrip())
+                new = indented or before + 1 + len(part.split(" ", 1)[0]) <= cell
+            if new:
                 entries.append(([part], [raw[index]]))
             else:
                 entries[-1][0].append(part)

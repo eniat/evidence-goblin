@@ -1,4 +1,5 @@
-"""HeaderGoblin: CSP, HSTS, X-Content-Type-Options, X-XSS-Protection, Referrer-Policy.
+"""HeaderGoblin: CSP, HSTS, X-Content-Type-Options, X-XSS-Protection, Referrer-Policy, and
+site isolation against Spectre (COOP, COEP, CORP).
 
 ProbeGoblin judged these on the response after redirects, so the rules follow redirects
 (one request per hop, each shown, each checked against scope) and box in the last one.
@@ -95,6 +96,40 @@ META_CSP = Rule(
     boxes=(Box(r"(?i)<meta[^>]*content-security-policy[^>]*>", "<meta> CSP", whole_line=False),),
 )
 
+ISOLATION = re.compile(
+    r"(Cross-Origin-(?:Opener|Embedder|Resource)-Policy) (?:(not set)|is ([^\s,]+))"
+)
+
+
+def _isolation(finding: Finding, _target: Target) -> dict:
+    """The problems from '1. Cross-Origin-Opener-Policy not set', '2. ... is unsafe-none, not
+    require-corp or credentialless'. A header with a wrong value is boxed; a missing one cannot
+    be shown, so it is checked to be absent and captioned."""
+    wrong, missing = {}, []
+    for name, unset, value in ISOLATION.findall(finding.observed.text):
+        if unset:
+            missing.append(name)
+        else:
+            wrong[name] = rf"(?i)^{re.escape(name)}:\s*{re.escape(value)}(?![\w-])"
+    if not wrong and not missing:
+        raise Unsupported(Result.FAILED, "no COOP, COEP or CORP problems listed in Observed")
+    captions = [f"{name}: not set" for name in missing]
+    return {"items": list(wrong.values()), "wrong": wrong, "missing": missing, "captions": captions}
+
+
+def _isolation_now(lines, values) -> str | None:
+    """In the last response: missing headers still missing, wrong values still wrong."""
+    starts = [i for i, line in enumerate(lines) if re.match(r"^HTTP/\S+ \d{3}", line.text)]
+    last = lines[starts[-1] :] if starts else lines
+    for name in values["missing"]:
+        if any(line.text.lower().startswith(name.lower() + ":") for line in last):
+            return f"{name} is set now"
+    for name, pattern in values["wrong"].items():
+        if not any(re.search(pattern, line.text) for line in last):
+            return f"{name} no longer has the value ProbeGoblin saw"
+    return None
+
+
 RULES = [
     Rule(
         "HDR",
@@ -176,5 +211,16 @@ RULES = [
                 "cross-origin-embedder-policy",
             )
         ),
+    ),
+    Rule(
+        "HDR",
+        "Insufficient site isolation against Spectre",
+        "curl the page following redirects; box COOP, COEP or CORP with a wrong value, "
+        "caption the missing ones",
+        command=HEADERS,
+        follow=True,
+        values=_isolation,
+        boxes=(Box("<<item>>", "isolation header", raw=True, each="items", required=False),),
+        verify=_isolation_now,
     ),
 ]

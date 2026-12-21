@@ -1,0 +1,135 @@
+
+                    ProbeGoblin 0.1.3 | Poking around where it matters
+
+╭──────────────────────────────────────── app.example.com ─────────────────────────────────────────╮
+│ Target    https://app.example.com/                                                               │
+│ Resolved  192.0.2.10                                                                             │
+│ Requests  88 sent | 3 pages browsed | 0 blocked | 1m 05s                                         │
+│ Results   4 high | 2 medium | 1 low | 1 info | 1 observation                                     │
+╰──────────────────────────────────────────────────────────────────────────────────────────────────╯
+
+CookieGoblin   1 medium | 1 info ───────────────────────────────────────────────────────────────────
+
+   MEDIUM   COO-001  Session token in URL                                                           
+    URL         https://app.example.com/                                                            
+    Observed    jsessionid=8F3A...(32 chars) in link on https://app.example.com/                    
+                jsessionid=8F3A...(32 chars) in redirect Location on                                
+                https://app.example.com/account/settings/notifications/preferences?tab=email&view=fu
+                ll&sort=newest                                                                      
+                PHPSESSID=q1w2...(26 chars) in form action on https://app.example.com/checkout      
+                sid=Zx9Y...(24 chars) in request made by the browser on https://app.example.com/    
+                jsessionid=8F3A...(32 chars) in link on https://app.example.com/catalog             
+                and 2 more                                                                          
+    Why         A session token in a URL leaks through logs, history and Referer headers.           
+    Reproduce   curl -s -D - 'https://app.example.com/' | grep -oiE                                 
+                "[;?&](jsessionid|phpsessid|aspsessionid[a-z]*|sessionid|session_id|sessid|sid|cfid|
+                cftoken)=[^&#\"' <>]+"                                                              
+
+   INFO   COO-002  Password field allows autocomplete                                               
+    URL         https://app.example.com/login                                                       
+    Observed    Password field password: no autocomplete                                            
+                Password field confirm: autocomplete="on" (form autocomplete="on")                  
+    Why         A browser may store the password on a shared computer.                              
+    Reproduce   curl -s 'https://app.example.com/login' | grep -ioE                                 
+                '<input[^>]*type=.?password[^>]*>'                                                  
+
+RedirectGoblin   1 high | 1 medium ─────────────────────────────────────────────────────────────────
+
+   HIGH   RED-001  Basic authentication over unencrypted HTTP                                       
+    URL         http://app.example.com/admin/                                                       
+    Observed    401 with WWW-Authenticate: Basic on http://app.example.com/admin/,                  
+                http://app.example.com/reports/, http://app.example.com/backup/,                    
+                http://app.example.com/status/, http://app.example.com/metrics/, and 3 more         
+    Why         Basic credentials cross the network in the clear, base64 encoded.                   
+    Reproduce   curl -sI 'http://app.example.com/admin/' | grep -i '^www-authenticate'              
+
+   MEDIUM   RED-002  Digest authentication over unencrypted HTTP                                    
+    URL         http://app.example.com/dav/                                                         
+    Observed    401 with WWW-Authenticate: Digest on http://app.example.com/dav/                    
+    Why         Digest exchanges can be captured and cracked offline.                               
+    Reproduce   curl -sI 'http://app.example.com/dav/' | grep -i '^www-authenticate'                
+
+HeaderGoblin   1 low ───────────────────────────────────────────────────────────────────────────────
+
+   LOW   HDR-001  Insufficient site isolation against Spectre                                       
+    URL         https://app.example.com/                                                            
+    Observed    1. Cross-Origin-Opener-Policy not set                                               
+                2. Cross-Origin-Embedder-Policy is unsafe-none, not require-corp or credentialless  
+                3. Cross-Origin-Resource-Policy not set                                             
+    Why         Without these headers the page shares a process with other sites.                   
+    Reproduce   curl -sI -L 'https://app.example.com/' | grep -iE                                   
+                '^cross-origin-(opener|embedder|resource)-policy'                                   
+
+GradeGoblin   1 observation ────────────────────────────────────────────────────────────────────────
+
+   OBSERVATION   GRD-001  Header grade                                                              
+    URL         https://app.example.com/                                                            
+    Observed    Grade C (55/100): CSP not enforced, HSTS max-age below one year                     
+    Why         A summary of the header findings.                                                   
+
+LeakGoblin   2 high ────────────────────────────────────────────────────────────────────────────────
+
+   HIGH   LEK-001  JWT in headers                                                                   
+    URL         https://app.example.com/api/session                                                 
+    Observed    JWT eyJh...(164 chars) in X-Auth-Token header on https://app.example.com/api/session
+                JWT eyJh...(171 chars) in X-Refresh-Token header on                                 
+                https://app.example.com/api/session                                                 
+                JWT eyJh...(164 chars) in X-Auth-Token header on https://app.example.com/api/profile
+                JWT eyJh...(158 chars) in X-Auth-Token header on                                    
+                https://app.example.com/api/v2/customers/00000000-0000-0000-0000-000000000042/paymen
+                t-methods/default                                                                   
+                JWT eyJh...(160 chars) in X-Auth-Token header on https://app.example.com/api/orders 
+                and 6 more on other URLs                                                            
+    Why         A token in a response can be replayed by anyone who sees it.                        
+    Reproduce   curl -s -o /dev/null -D - 'https://app.example.com/api/session'                     
+
+   HIGH   LEK-002  AWS access key ID in JavaScript                                                  
+    URL         https://app.example.com/static/js/app.js                                            
+    Observed    AWS access key ID AKIA...(20 chars) in line 12 on                                   
+                https://app.example.com/static/js/app.js                                            
+                AWS access key ID AKIA...(20 chars) in line 40 on                                   
+                https://app.example.com/static/js/app.js                                            
+                AWS access key ID ASIA...(20 chars) in line 3 on                                    
+                https://app.example.com/static/js/vendor.js                                         
+    Why         A cloud key in public JavaScript can be used by anyone.                             
+    Reproduce   curl -s 'https://app.example.com/static/js/app.js' | grep -n 'AKIA'                 
+
+JSGoblin   1 high ──────────────────────────────────────────────────────────────────────────────────
+
+   HIGH   JS-001  Outdated JavaScript libraries                                                     
+    URL         https://app.example.com/                                                            
+    Observed    jQuery 1.12.4 in /static/js/jquery.min.js (latest 3.7.1, fixed in 3.5.0)            
+                  CVE-2020-11022  MEDIUM 6.1  Passing HTML from untrusted sources to jQuery's DOM   
+                manipulation methods may execute untrusted code                                     
+                  CVE-2020-11023  MEDIUM 6.1  Passing HTML containing option elements may execute   
+                untrusted code                                                                      
+                  CVE-2019-11358  MEDIUM 6.1  Prototype pollution in jQuery.extend                  
+                  and 2 more (see the JavaScript library CVEs table)                                
+                Lodash 4.17.15 in https://cdn.example.net/lodash/4.17.15/lodash.min.js (latest      
+                4.17.21, fixed in 4.17.21)                                                          
+                  CVE-2021-23337  HIGH 7.2  Command injection via template                          
+                  GHSA-29mw-wpgm-hmr9  MEDIUM 5.3  Regular expression denial of service in toNumber 
+                Moment.js 2.29.1 in /static/js/moment.min.js (latest 2.30.1, fixed in 2.29.4)       
+                  CVE-2022-31129  HIGH 7.5  Inefficient parsing algorithm in string-to-date parsing 
+                AngularJS 1.8.2 in / (latest 1.8.3, end of life)                                    
+                  No CVE (RetireJS)  LOW  Regular expression denial of service in angular.copy      
+                Handlebars 4.7.7 in /static/js/handlebars.min.js (latest 4.7.8, no known CVEs)      
+                Bootstrap 4.6.0 in /lib/bootstrap/4.6.0/js/bootstrap.min.js (latest 5.3.3, no known 
+                CVEs, version unconfirmed)                                                          
+    Why         Old library versions miss security fixes; some have published advisories.           
+    Reproduce   curl -s 'https://app.example.com/static/js/jquery.min.js' | grep -oF '/*! jQuery    
+                v1.12.4 | (c) jQuery Foundation | jquery.org/license */'                            
+                curl -s 'https://cdn.example.net/lodash/4.17.15/lodash.min.js' | grep -oF "var      
+                VERSION = '4.17.15';"                                                               
+                curl -s 'https://app.example.com/static/js/moment.min.js' | sha1sum  # expect       
+                ebcc5f87ea74bfb6ff7e0f3d566f1d0956a27ac8                                            
+                Open https://app.example.com/ in a private window with extensions off and run in the
+                DevTools console (top frame selected): angular.version.full (typeof angular should  
+                not be 'undefined')                                                                 
+                curl -s 'https://app.example.com/static/js/handlebars.min.js' | grep -oF            
+                'Handlebars.VERSION="4.7.7"'                                                        
+                curl -s 'https://app.example.com/lib/bootstrap/4.6.0/js/bootstrap.min.js' | head -c 
+                400                                                                                 
+
+1 target poked
+Evidence gathering is over to you.

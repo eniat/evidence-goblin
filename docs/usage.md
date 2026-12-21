@@ -135,6 +135,10 @@ python tests/fixtures/make_probegoblin_verified_sample.py
 ```
 
 ```bash
+python tests/fixtures/make_probegoblin_013_sample.py
+```
+
+```bash
 PYTHONPATH=/path/to/port-goblin python tests/fixtures/make_portgoblin_json_samples.py
 ```
 

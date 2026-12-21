@@ -262,7 +262,7 @@ def preflight(work: Plan, settings: Settings, existing: list[Capture]) -> None:
     grid.add_row(
         "Captures",
         f"{len(work.captures)} images from "
-        f"{sum(len(c.findings) for c in work.captures)} findings",
+        f"{len({id(f) for c in work.captures for f in c.findings})} findings",
     )
     tools = []
     if requests:
@@ -496,6 +496,8 @@ def _command_text(rule: Rule) -> str:
         if not rule.command:
             return "netexec or smbclient, exactly as PortGoblin ran it"
         return " ".join(rule.command).replace("<<", "<").replace(">>", ">")
+    if not rule.command and rule.runner == "curl":
+        return "one command per library or URL, as Boxed says"
     url = rule.url.replace("<<", "<").replace(">>", ">")
     text = " ".join([*rule.command, url]).replace("<<", "<").replace(">>", ">")
     if rule.grep:

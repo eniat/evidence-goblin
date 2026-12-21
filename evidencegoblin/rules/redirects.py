@@ -23,6 +23,25 @@ from evidencegoblin.rules import (
 )
 
 STATUS_LINE = r"^HTTP/\S+ \d{3}"
+MAX_URLS = 3
+
+
+def _challenged(finding: Finding, _target: Target) -> dict:
+    """URLs from '401 with WWW-Authenticate: Basic on <url>, <url>, and N more'."""
+    urls = list(dict.fromkeys(re.findall(r"https?://[^\s,]+", finding.observed.text)))
+    if not urls:
+        urls = [finding.url]
+    return {"urls": urls[:MAX_URLS]}
+
+
+def _every_url_challenges(lines, values) -> str | None:
+    """Each URL shown must still answer with the challenge."""
+    found = sum(1 for line in lines if line.boxes and re.match(r"(?i)www-authenticate:", line.text))
+    if found >= len(values["urls"]):
+        return None
+    return f"only {found} of {len(values['urls'])} URLs still ask for {values['auth']} credentials"
+
+
 LOCATION = header_line("location")
 
 
@@ -132,5 +151,17 @@ RULES = [
         "manual: open redirects need a manual test, follow ProbeGoblin's manual steps",
         kind=MANUAL,
         reason="needs a manual open redirect test; follow the manual steps",
+    ),
+    Rule(
+        "RED",
+        r"(?P<auth>Basic|Digest) authentication over unencrypted HTTP",
+        "curl the headers of each listed URL (up to 3); box the WWW-Authenticate line",
+        command=HEADERS,
+        urls="urls",
+        values=_challenged,
+        boxes=(
+            Box(r"(?i)^www-authenticate:\s*<<auth>>\b", "WWW-Authenticate: <<auth>>", scope="all"),
+        ),
+        verify=_every_url_challenges,
     ),
 ]

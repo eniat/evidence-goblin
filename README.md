@@ -69,7 +69,7 @@ evidencegoblin capture results.txt --issues-only --out ./client_evidence
 sudo "$(command -v evidencegoblin)" capture portgoblin_results.json --max-hosts 3
 ```
 
-- Input is ProbeGoblin's or PortGoblin's `--save` or `--json`, single or multi-target. The tool and format are detected from the content. PortGoblin's `--json` needs PortGoblin 0.1.1 or later.
+- Input is ProbeGoblin's or PortGoblin's `--save` or `--json`, single or multi-target, including ProbeGoblin 0.1.3's grouped secrets and `Outdated JavaScript libraries`. The tool and format are detected from the content. PortGoblin's `--json` needs PortGoblin 0.1.1 or later.
 - Pre-flight shows the targets, how many images, which tools and a rough time estimate, then asks `Proceed? [y/N]`.
 - Images go to `evidence/<host>/<ID>_<title>.png`. The summary lists each finding as `captured`, `manual`, `failed` (with the reason) or `skipped`.
 - PortGoblin UDP findings need root. `~/.local/bin` is not on sudo's path, so call it by full path as above.
@@ -80,8 +80,8 @@ sudo "$(command -v evidencegoblin)" capture portgoblin_results.json --max-hosts 
 | From | Evidence |
 |---|---|
 | ProbeGoblin headers, cookies, caching, compression, CORS, Host header | The response headers from curl, with the header or weak value boxed and cookie values blurred |
-| ProbeGoblin disclosure, robots, API, leaks, technology | The file or page from curl, trimmed around the proving lines, with secrets boxed and blurred |
-| ProbeGoblin JavaScript libraries | `curl <file> \| grep -n -F '<matched text>'` or `\| sha1sum`, with the match or digest boxed |
+| ProbeGoblin disclosure, robots, API, leaks, technology | The file or page from curl, trimmed around the proving lines, with secrets boxed and blurred; grouped secrets get one image per URL (up to 3) |
+| ProbeGoblin JavaScript libraries | One image per library: `curl <file> \| grep -n -F '<matched text>'` or `\| sha1sum`, with the match or digest boxed |
 | ProbeGoblin clickjacking and mixed content | A Chromium screenshot with the target framed, or Chromium's Mixed Content console messages |
 | ProbeGoblin TLS | testssl with only the flag the finding needs, run per IP, with the result line boxed |
 | PortGoblin services | nmap NSE output with the result boxed: TLS, SSH, SMB, RDP, VNC, X11, FTP, LDAP, NFS, rsync, SNMP, IPMI, Redis, MongoDB |

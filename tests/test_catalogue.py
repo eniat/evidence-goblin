@@ -40,6 +40,7 @@ CATALOGUE = {
         "Referrer-Policy unsafe-url",
         "Referrer-Policy no-referrer-when-downgrade",
         "Cross-origin and permissions headers",
+        "Insufficient site isolation against Spectre",
     ],
     "COO": [
         "Cookies issued after login not assessed",
@@ -55,6 +56,8 @@ CATALOGUE = {
         "Cookie __Host-sid breaks its prefix rules",
         "Cookie sid set with different attributes",
         "Remember me option on login form",
+        "Password field allows autocomplete",
+        "Session token in URL",
     ],
     "CLK": [
         "Page can be framed (no clickjacking protection)",
@@ -104,6 +107,8 @@ CATALOGUE = {
         "Active mixed content",
         "Form submits over plain HTTP",
         "Passive mixed content",
+        "Basic authentication over unencrypted HTTP",
+        "Digest authentication over unencrypted HTTP",
         "Active mixed content seen by the browser",
         "Passive mixed content seen by the browser",
         "Redirect-style parameter 'next'",
@@ -192,8 +197,10 @@ CATALOGUE = {
         "Third-party scripts without Subresource Integrity",
         "Script loaded from an unregistered domain",
         "Script host does not resolve",
+        "Outdated JavaScript libraries",
     ],
     "MTH": ["Risky methods advertised, not tested"],
+    "GRD": ["Header grade"],
     "DIP": ["Direct IP access possible, serves the same application"],
     "TLS": [
         "SSLv2 offered",
