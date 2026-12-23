@@ -13,6 +13,8 @@ from __future__ import annotations
 
 import re
 import shlex
+from dataclasses import dataclass
+from urllib.parse import urlsplit
 
 from evidencegoblin.models import Finding, Result, Status, Target
 from evidencegoblin.rules import (
@@ -82,6 +84,13 @@ def _static(finding: Finding) -> bool:
 def _url_only(finding: Finding) -> bool:
     """Version from the file's URL path: Reproduce only shows the start of the file."""
     return _checked(finding) and any(s.endswith("| head -c 400") for s in finding.reproduce)
+
+
+def _from_url(finding: Finding) -> bool:
+    """ "Not confirmed: Version is from the script URL only": no browser had a part in it, though
+    ProbeGoblin gives the DevTools steps when it could not read the file."""
+    text = " ".join(finding.observed.text.split())
+    return bool(re.search(r"\b[Vv]ersion is from (?:the script URL|the file's name)", text))
 
 
 def _unconfirmed(finding: Finding) -> bool:
@@ -189,8 +198,9 @@ URL_ONLY_RULE = Rule(
     VERSION_TITLE,
     "manual: version taken from the file's URL path only",
     kind=MANUAL,
-    when=_url_only,
-    reason="version from the URL path only (the file has no version banner); check it by " "hand",
+    when=lambda f: _url_only(f) or _from_url(f),
+    reason="version from the script's URL or name only, the file does not state it; check it by "
+    "hand",
 )
 
 OLD_STATIC_RULE = Rule(
@@ -214,16 +224,26 @@ RUNTIME_RULE = Rule(
 
 # "Outdated JavaScript libraries" (ProbeGoblin 0.1.3): one finding for every library, worst
 # first. Each library line is "<Lib> <version> in <path or URL> (<facts>)", then up to 3
-# advisory lines, and Reproduce has one command per library in the same order. Each library
-# gets its own image from its own command, with the rules above.
+# advisory lines, and Reproduce has one command per library in the same order. Each library is
+# a section of the image, from its own command, with the rules above.
+#
+# Facts change between ProbeGoblin versions ("latest 3.7.1 or later (npm)", "global copy is
+# 1.12.4", "also loaded: 2.1.0 (/b.js, current)"), so none is read but "version unconfirmed": a
+# library line is known by what comes before its brackets, and by its brackets closing.
 
-FACT = r"(?:latest \S+|fixed in \S+|end of life|no known CVEs|CVEs not checked|version unconfirmed)"
-LIBRARY = re.compile(
-    rf"^(?P<lib>.+?) (?P<version>\S+) in (?P<where>\S+) \((?P<facts>{FACT}(?:, {FACT})*)\)$"
+LIBRARY_HEAD = re.compile(
+    r"^(?P<lib>[^\s(].*?) (?P<version>v?\d\S*) in (?P<where>(?:https?://|/)\S*) \("
 )
 ADVISORY = re.compile(
     r"^(?:CVE-\d{4}-\d+|GHSA(?:-[0-9a-z]{4}){3}|No CVE \(RetireJS\)|and \d+ more\b)"
 )
+
+
+@dataclass
+class Library:
+    name: str  # with its version
+    where: str
+    unsure: bool
 
 
 def _step(command: str) -> tuple[str, dict] | None:
@@ -252,27 +272,35 @@ def _step(command: str) -> tuple[str, dict] | None:
     return None
 
 
-def _libraries(finding: Finding) -> list[tuple[str, bool]]:
-    """Each library's name and version, in Observed order, and whether its version is
-    unconfirmed. In saved text an advisory line that nearly fills its row looks the same as a
-    wrapped one, so library lines are found by their shape, "<Lib> <version> in <where>
-    (<facts>)" with ProbeGoblin's fixed facts, from the rows as printed."""
+def _closed(text: str) -> bool:
+    return text.endswith(")") and text.count("(") == text.count(")")
+
+
+def _libraries(finding: Finding) -> list[Library]:
+    """Each library in Observed order. In saved text an advisory line that nearly fills its row
+    looks the same as a wrapped one, so library lines are found by their shape from the rows as
+    printed."""
     rows = [row.strip() for row in finding.observed.lines if row.strip()]
     found, index = [], 0
     while index < len(rows):
         if ADVISORY.match(rows[index]):
             index += 1
             continue
-        text, match, used = rows[index], None, 1
-        for used in range(1, 5):
-            match = LIBRARY.match(text)
-            if match or index + used >= len(rows) or ADVISORY.match(rows[index + used]):
+        text, used = rows[index], 1
+        while used < 8 and index + used < len(rows) and not ADVISORY.match(rows[index + used]):
+            if LIBRARY_HEAD.match(text) and _closed(text):
                 break
+            following = rows[index + used]
+            if LIBRARY_HEAD.match(following):
+                break  # an odd line, or the end of an advisory, never takes the next library
             # a row with no spaces is a long word rich folded, so the next row goes straight on
-            text += ("" if " " not in rows[index + used - 1] else " ") + rows[index + used]
+            text += ("" if " " not in rows[index + used - 1] else " ") + following
+            used += 1
+        match = LIBRARY_HEAD.match(text)
         if match:
             name = f"{match.group('lib')} {match.group('version')}"
-            found.append((name, "version unconfirmed" in match.group("facts")))
+            facts = text[match.end() :]
+            found.append(Library(name, match.group("where"), "version unconfirmed" in facts))
             index += used
         else:
             index += 1
@@ -286,23 +314,40 @@ UNSURE = {  # "version unconfirmed" in its facts: the same as an unconfirmed MAN
 }
 
 
+def _file_name(command: str, number: int) -> str:
+    """A library's own file, or its number: a bare page URL names the site, not a library."""
+    file = re.search(r"https?://[^\s'\"]+", command)
+    path = urlsplit(file.group(0)).path.rstrip("/") if file else ""
+    return path.rsplit("/", 1)[-1] or f"library {number}"
+
+
+def _pair(libraries: list[Library], finding: Finding) -> list[tuple[Library, str]]:
+    """Each command with its library: in order, or by the file it reads where a library line
+    could not be read back."""
+    if len(libraries) == len(finding.reproduce):
+        return list(zip(libraries, finding.reproduce, strict=True))
+    left = list(libraries)
+    pairs = []
+    for number, command in enumerate(finding.reproduce, start=1):
+        kind, values = _step(command) or ("", {})
+        address = urlsplit(values.get("file", ""))
+        wanted = {address.path, address._replace(query="").geturl(), address.geturl()}
+        if kind == "runtime":
+            wanted = {"/"}
+        library = next((lib for lib in left if lib.where in wanted), None)
+        if library:
+            left.remove(library)
+        pairs.append((library or Library(_file_name(command, number), "", False), command))
+    return pairs
+
+
 def _library_parts(finding: Finding, _target: Target) -> dict:
-    steps = [_step(command) for command in finding.reproduce]
-    if not steps:
+    if not finding.reproduce:
         raise Unsupported(Result.FAILED, "no Reproduce commands for the libraries")
-    libraries = _libraries(finding)
-    if len(libraries) != len(steps):
-        # Not every library line could be read back: name each part by the file its own
-        # command reads instead (Reproduce has one command per library, in the same order).
-        libraries = []
-        for number, command in enumerate(finding.reproduce, start=1):
-            file = re.search(r"https?://[^\s'\"]+", command)
-            name = file.group(0).split("?", 1)[0].rstrip("/").rsplit("/", 1)[-1] if file else ""
-            libraries.append((name or f"library {number}", False))
     parts = []
-    for (name, unsure), step in zip(libraries, steps, strict=True):
-        kind, values = step or ("", {})
-        values = {**values, **(UNSURE if unsure else SURE)}
+    for library, command in _pair(_libraries(finding), finding):
+        kind, values = _step(command) or ("", {})
+        values = {**values, **(UNSURE if library.unsure else SURE)}
         rule = {
             "grep": MATCHED_RULE,
             "sha1": HASHED_RULE,
@@ -312,7 +357,7 @@ def _library_parts(finding: Finding, _target: Target) -> dict:
         if rule is None:
             reason = "its Reproduce command is not one EvidenceGoblin can rerun; check it by hand"
             rule, values = RUNTIME_RULE, {"reason": reason}
-        parts.append({"part": name, "rule": rule, "values": values})
+        parts.append({"part": library.name, "rule": rule, "values": values})
     return {"parts": parts}
 
 
@@ -329,6 +374,13 @@ RULES = [
     URL_ONLY_RULE,
     OLD_STATIC_RULE,
     RUNTIME_RULE,
+    Rule(
+        "JS",
+        "JavaScript libraries with no version found",
+        "manual: ProbeGoblin could not establish the versions",
+        kind=MANUAL,
+        reason="no version to show; check each file's banner or the console",
+    ),
     Rule(
         "JS",
         r".+: version unknown",

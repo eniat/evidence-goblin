@@ -21,6 +21,7 @@ from evidencegoblin.config import Settings
 
 Span = tuple[int, int]
 GAP = "..."
+FILLER = "x8mK4wZ9"  # drawn in place of blurred text
 COOKIE_HEADER = re.compile(r"(?i)(?:^|[\s'\"])cookie:\s*")
 
 
@@ -31,6 +32,7 @@ class Line:
     blurs: list[Span] = field(default_factory=list)
     kind: str = "output"  # command, output, gap or caption
     keep: bool = False  # always kept when trimming (a heading such as testssl's columns)
+    heading: str = ""  # drawn above a command that is one of several, such as a library's name
 
 
 @dataclass
@@ -181,6 +183,8 @@ def layout(sections: list[tuple[Line, list[Line]]], settings: Settings) -> list[
     for command, output in sections:
         if rows and rows[-1].text.strip():
             rows.append(Row("", [], [], "gap"))  # a blank line between commands
+        if command.heading:
+            rows.extend(wrap(Line(command.heading, kind="caption"), settings.wrap))
         rows.extend(wrap(command, settings.wrap))
         for line in trim(output, settings):
             line, cut = cut_long(line, settings)
@@ -222,6 +226,17 @@ def load_font(style: str, size: int) -> ImageFont.FreeTypeFont:
     """Basic layout: no shaping, so JetBrains Mono's ligatures never turn "<=" into "≤" or
     "==" into one long bar. Evidence shows the characters the tool printed."""
     return ImageFont.truetype(font_path(style), size, layout_engine=ImageFont.Layout.BASIC)
+
+
+def covered(row: Row) -> str:
+    """The row's text with filler in place of every blurred character, so what is drawn under
+    the blur is never the real value and sharpening the image gives nothing back."""
+    text = list(row.text)
+    for start, end in row.blurs:
+        for index in range(start, min(end, len(text))):
+            if not text[index].isspace():
+                text[index] = FILLER[(index - start) % len(FILLER)]
+    return "".join(text)
 
 
 def _blur(image: Image.Image, area: tuple[int, int, int, int]) -> None:
@@ -294,17 +309,18 @@ def draw(rows: list[Row], title: str) -> Image.Image:
         top = config.TITLE_HEIGHT + config.PADDING + index * config.LINE_HEIGHT
         middle = top + config.LINE_HEIGHT / 2
         colour = config.DIM if row.kind in ("gap", "caption") else config.TEXT
+        text = covered(row)
         if row.prompt:
             pen.text((config.PADDING, middle), "$", font=bold, fill=config.PROMPT, anchor="lm")
             pen.text(
                 (config.PADDING + 2 * char, middle),
-                row.text[2:],
+                text[2:],
                 font=regular,
                 fill=colour,
                 anchor="lm",
             )
         else:
-            pen.text((config.PADDING, middle), row.text, font=regular, fill=colour, anchor="lm")
+            pen.text((config.PADDING, middle), text, font=regular, fill=colour, anchor="lm")
     for index, row in enumerate(rows):
         for span in row.blurs:
             _blur(image, blur_rect(index, span, char))

@@ -37,7 +37,7 @@ def _csp_items(finding: Finding, _target: Target) -> dict:
     raise Unsupported(Result.FAILED, "could not read the script sources from Observed")
 
 
-def missing(title: str, header: str, label: str) -> Rule:
+def missing(title: str, header: str, label: str, when=None) -> Rule:
     return Rule(
         "HDR",
         title,
@@ -45,6 +45,8 @@ def missing(title: str, header: str, label: str) -> Rule:
         command=HEADERS,
         follow=True,
         absent=((header_line(header), f"{label} is present now"),),
+        values=lambda _f, _t: {"captions": [f"{label}: not set"]},
+        when=when,
     )
 
 
@@ -196,6 +198,13 @@ RULES = [
         "referrer-policy",
         "Referrer-Policy",
     ),
+    missing(
+        "Permissions-Policy header",
+        "permissions-policy",
+        "Permissions-Policy",
+        when=lambda f: "not set" in f.observed.text,
+    ),
+    header("Permissions-Policy header", "permissions-policy", "Permissions-Policy"),
     Rule(
         "HDR",
         "Cross-origin and permissions headers",

@@ -96,9 +96,9 @@ def test_sample_reads_one_target_per_host_with_findings():
 
 def test_sample_takes_sni_from_each_findings_own_reproduce(tmp_path):
     captures, _ = commands(read(SAMPLE), tmp_path)
-    tls = {(host, label): argv for host, label, argv in captures if label.startswith("TLS-002")}
-    assert "tls.servername=web.lab" in " ".join(tls[("127.0.0.2", "TLS-002")])
-    assert "tls.servername=fs01.lab" in " ".join(tls[("127.0.0.4", "TLS-002")])
+    tls = {host: " ".join(argv) for host, _, argv in captures if "ssl-enum-ciphers" in argv}
+    assert "tls.servername=web.lab" in tls["127.0.0.2"]
+    assert "tls.servername=fs01.lab" in tls["127.0.0.4"]
 
 
 @pytest.mark.parametrize("stem", PAIRS, ids=lambda s: s.name)
@@ -170,9 +170,9 @@ def test_ok_results_are_read_but_never_evidenced(tmp_path):
 def test_max_hosts_still_keys_on_prefix_and_title(tmp_path):
     planned = plan([read(SAMPLE)], fast_settings(tmp_path, max_hosts=1))
     skipped = {(o.finding.finding_id, o.target.host) for o in planned.outcomes}
-    assert ("SSH-001", "127.0.0.3") in skipped and ("SSH-001", "127.0.0.4") in skipped
+    assert ("SSH-001", "127.0.0.2") in skipped and ("SSH-001", "127.0.0.3") in skipped
     kept = {(c.id_label, c.target.host) for c in planned.captures}
-    assert ("SSH-001", "127.0.0.2") in kept and ("REDIS-001", "127.0.0.4") in kept
+    assert ("SSH-001", "127.0.0.4") in kept and ("REDIS-001", "127.0.0.4") in kept
 
 
 def test_capture_runs_from_the_json(tmp_path):
@@ -232,4 +232,4 @@ def test_preflight_lists_nmap_runs_and_no_curl_requests(tmp_path):
     finally:
         cli.console = original
     tools = next(line for line in buffer.getvalue().splitlines() if "Tools" in line)
-    assert "nmap, 16 runs" in tools and "curl" not in tools
+    assert "nmap, 11 runs" in tools and "curl" not in tools

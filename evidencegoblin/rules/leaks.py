@@ -11,6 +11,7 @@ Each listed URL (up to 3) gets its own image from the same command.
 from __future__ import annotations
 
 import re
+from dataclasses import replace
 from urllib.parse import urlsplit
 
 from evidencegoblin.models import Finding, Result, Target
@@ -22,8 +23,11 @@ from evidencegoblin.rules import (
     Box,
     Rule,
     Unsupported,
-    observed_lines,
+    observed_text,
 )
+from evidencegoblin.rules.api import RULES as API
+from evidencegoblin.rules.disclosure import ERROR_TITLES
+from evidencegoblin.rules.disclosure import RULES as DISCLOSURE
 
 KINDS = (
     "AWS access key ID|AWS secret access key|Google API key|Stripe secret key|"
@@ -56,9 +60,8 @@ def _secret(finding: Finding, _target: Target) -> dict:
 def _items(finding: Finding, _target: Target) -> dict:
     """Names from lines such as 'S3 bucket: name (in https://x/app.js)' for this URL."""
     items = []
-    for line in observed_lines(finding):
-        name, _, where = line.rpartition(" (in ")
-        if not name or where.rstrip(")") != finding.url:
+    for name, where in re.findall(r"(\S.*?) \(in (https?://\S+)\)", observed_text(finding)):
+        if where != finding.url:
             continue
         name = name.split(": ", 1)[-1] if ": " in name else name.rsplit(" ", 1)[-1]
         if name not in items:
@@ -129,7 +132,66 @@ HEADER_PART = Rule(
 MORE_URLS = Rule("LEK", "", "skipped: over the 3 URLs shown per finding", kind=SKIP)
 
 
+# --endpoints: "https://x/api/users: 2 records  Sensitive: email, role  Fields: id, email, ..."
+ENDPOINT = re.compile(
+    r"(?P<url>https?://\S+): (?:\d+ records?|1 object)\s"
+    r"(?:\s*Sensitive: (?P<sensitive>.*?)\s)?\s*Fields: (?P<fields>.*?)(?=\shttps?://\S+: |$)"
+)
+
+
+def _names(listed: str | None) -> list[str]:
+    """'id, address.line1 and 3 more' as the keys printed: id, address and line1."""
+    names = re.sub(r"\s+and \d+ more$", "", (listed or "").strip()).split(", ")
+    return [name.strip() for name in names if name.strip()]
+
+
+def _endpoints(finding: Finding, _target: Target) -> dict:
+    """One part per endpoint: the names ProbeGoblin listed are shown, and every value is
+    replaced before it is drawn."""
+    parts = []
+    found = list(ENDPOINT.finditer(observed_text(finding)))
+    for match in found[:MAX_URLS]:
+        url, fields = match.group("url"), _names(match.group("fields"))
+        shown = _names(match.group("sensitive")) or fields
+        items = list(dict.fromkeys(name.rsplit(".", 1)[-1] for name in shown))
+        keys = {part for name in [*fields, *shown] for part in name.split(".")}
+        values = {"url": url, "items": items, "names": items, "fields": sorted(keys)}
+        path = urlsplit(url).path or "/"
+        parts.append({"part": path, "rule": ENDPOINT_PART, "values": values})
+    if not parts:
+        raise Unsupported(Result.FAILED, "no endpoints listed in Observed")
+    more = [match.group("url") for match in found[MAX_URLS:]]
+    if more:
+        reason = f"not captured, the first {MAX_URLS} are shown: {', '.join(more)}"
+        parts.append({"part": "other endpoints", "rule": MORE_URLS, "values": {"reason": reason}})
+    return {"parts": parts}
+
+
+ENDPOINT_PART = Rule(
+    "LEK",
+    "",
+    "one endpoint's JSON, values replaced",
+    command=BODY,
+    http=False,
+    no_auth=True,
+    pipe="json",
+    boxes=(Box(r"^\s*(\"<<item>>\"):", "field name", whole_line=False, each="items"),),
+)
+
 RULES = [
+    Rule(
+        "LEK",
+        "(?:Data|Sensitive fields) returned without logging in",
+        "curl each listed endpoint (up to 3) with no cookie or login | python3 -m json.tool; box "
+        "the field names, blur every value; no image if the response is not whole JSON",
+        values=_endpoints,
+    ),
+    # what the same requests found besides records: DisclosureGoblin's and APIGoblin's titles
+    *(
+        replace(rule, prefix="LEK", no_auth=True)
+        for rule in (*DISCLOSURE, *API)
+        if rule.title in (ERROR_TITLES, "Verbose API error body")
+    ),
     Rule(
         "LEK",
         rf"(?P<kind>{KINDS}) in (?P<source>{SOURCES}|headers)",

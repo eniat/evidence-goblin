@@ -1,0 +1,447 @@
+{
+  "tool": "ProbeGoblin",
+  "version": "0.1.5",
+  "schema": 1,
+  "generated": "2026-12-22 09:00 UTC",
+  "levels": [
+    "critical",
+    "high",
+    "medium",
+    "low",
+    "info",
+    "manual_check",
+    "observation",
+    "not_assessed",
+    "ok"
+  ],
+  "login": [],
+  "proxy": null,
+  "targets": [
+    {
+      "target": "https://app.example.com/",
+      "host": "app.example.com",
+      "ips": [
+        "192.0.2.10"
+      ],
+      "cdn": null,
+      "pinned_ip": null,
+      "skipped_reason": null,
+      "tech_summary": [],
+      "favicon_hash": null,
+      "waf_summary": null,
+      "tls_summary": null,
+      "grade": null,
+      "requests_sent": 0,
+      "pages_browsed": 0,
+      "blocked": 0,
+      "duration": 0.0,
+      "modules": [
+        {
+          "module": "CookieGoblin",
+          "findings": [
+            {
+              "finding_id": "COO-001",
+              "module": "CookieGoblin",
+              "title": "Remember me option on login form",
+              "status": "low",
+              "affected_url": "https://app.example.com/login",
+              "observed": "https://app.example.com/login: Checkbox remember_me labelled 'Remember me' on a form with a password field\nhttps://app.example.com/account/login: Checkbox stay labelled 'Remember me' on a form with a password field",
+              "expected": null,
+              "why_it_matters": "Remember me keeps the user signed in with a long-lived token, often for weeks. Anyone with the device or a copy of the token stays logged in, which matters most on shared or public computers.",
+              "remediation": "Remove the option if it is not needed. Otherwise give the token a short lifetime, rotate it on each use and invalidate it on logout and password change.",
+              "reproduce": [
+                "curl -s 'https://app.example.com/login' | grep -ioE '.{0,80}(remember|keep me|stay (signed|logged)).{0,80}'"
+              ],
+              "manual_steps": [
+                "Log in with the option ticked and note the lifetime of the cookie or token it sets.",
+                "Log out and check the remember-me token no longer logs you in."
+              ],
+              "references": [],
+              "markdown": null
+            },
+            {
+              "finding_id": "COO-002",
+              "module": "CookieGoblin",
+              "title": "Session cookies with missing or weak attributes",
+              "status": "low",
+              "affected_url": "https://app.example.com/",
+              "observed": "sid: no Secure, no SameSite\n  sid=7d2f...; path=/; httponly\n  Set on: https://app.example.com/, https://app.example.com/login, https://app.example.com/account/login",
+              "expected": "Secure; HttpOnly; SameSite=Lax or Strict",
+              "why_it_matters": "No Secure: the browser will also send it over plain HTTP, where it can be read in transit.\nNo SameSite: Chrome treats it as Lax; Firefox and Safari do not apply Lax by default, so cross-site requests may carry it.",
+              "remediation": "Add the Secure attribute.\nSet SameSite=Lax or Strict explicitly.",
+              "reproduce": [
+                "curl -s -o /dev/null -D - 'https://app.example.com/' | grep -i 'set-cookie: sid='"
+              ],
+              "manual_steps": [],
+              "references": [
+                "https://developer.mozilla.org/en-US/docs/Web/HTTP/Headers/Set-Cookie"
+              ],
+              "markdown": null
+            },
+            {
+              "finding_id": "COO-003",
+              "module": "CookieGoblin",
+              "title": "Password field allows autocomplete",
+              "status": "info",
+              "affected_url": "https://app.example.com/login",
+              "observed": "https://app.example.com/login: Password field password: no autocomplete\nhttps://app.example.com/account/login: Password field pass: no autocomplete",
+              "expected": "autocomplete=\"off\" on the password field or its form",
+              "why_it_matters": "The browser may offer to store the password, so anyone using the same computer or browser profile can sign in. Most browsers now ignore autocomplete=off on login forms and OWASP supports password managers, so this is reported as informational.",
+              "remediation": "Set autocomplete=\"off\" on password fields where policy requires it, or \"new-password\" on registration and change forms.",
+              "reproduce": [
+                "curl -s 'https://app.example.com/login' | grep -ioE '<input[^>]*type=.?password[^>]*>'"
+              ],
+              "manual_steps": [],
+              "references": [],
+              "markdown": null
+            },
+            {
+              "finding_id": "COO-004",
+              "module": "CookieGoblin",
+              "title": "Other cookies with missing or weak attributes",
+              "status": "info",
+              "affected_url": "https://app.example.com/",
+              "observed": "lang (preference cookie): no Secure\n  lang=en; path=/; max-age=63072000",
+              "expected": null,
+              "why_it_matters": "No Secure: the browser will also send it over plain HTTP, where it can be read in transit. Low impact for this kind of cookie.",
+              "remediation": "Add the Secure attribute.",
+              "reproduce": [
+                "curl -s -o /dev/null -D - 'https://app.example.com/' | grep -i 'set-cookie: lang='"
+              ],
+              "manual_steps": [],
+              "references": [
+                "https://developer.mozilla.org/en-US/docs/Web/HTTP/Headers/Set-Cookie"
+              ],
+              "markdown": null
+            },
+            {
+              "finding_id": "COO-005",
+              "module": "CookieGoblin",
+              "title": "Cookies issued after login not assessed",
+              "status": "manual_check",
+              "affected_url": "https://app.example.com/login",
+              "observed": "Only cookies set before authentication were seen",
+              "expected": null,
+              "why_it_matters": "Session cookies are often reissued at login with different attributes.",
+              "remediation": null,
+              "reproduce": [
+                "curl -s -o /dev/null -D - 'https://app.example.com/login' | grep -i set-cookie"
+              ],
+              "manual_steps": [
+                "Log in through Burp and inspect every Set-Cookie on the login response and the next few responses.",
+                "Check the session cookie is replaced at login (no session fixation).",
+                "Check Secure, HttpOnly and SameSite on the post-login session cookie.",
+                "Log out, then replay a request with the old session cookie in Repeater. It must be rejected; if it still works, the session is not invalidated on logout."
+              ],
+              "references": [],
+              "markdown": null
+            },
+            {
+              "finding_id": "",
+              "module": "CookieGoblin",
+              "title": "Cookie sid",
+              "status": "ok",
+              "affected_url": "https://app.example.com/",
+              "observed": null,
+              "expected": null,
+              "why_it_matters": "Check passed.",
+              "remediation": null,
+              "reproduce": [],
+              "manual_steps": [],
+              "references": [],
+              "markdown": null
+            },
+            {
+              "finding_id": "",
+              "module": "CookieGoblin",
+              "title": "Cookie lang",
+              "status": "ok",
+              "affected_url": "https://app.example.com/",
+              "observed": null,
+              "expected": null,
+              "why_it_matters": "Check passed.",
+              "remediation": null,
+              "reproduce": [],
+              "manual_steps": [],
+              "references": [],
+              "markdown": null
+            },
+            {
+              "finding_id": "",
+              "module": "CookieGoblin",
+              "title": "Cookie lang",
+              "status": "ok",
+              "affected_url": "https://app.example.com/",
+              "observed": null,
+              "expected": null,
+              "why_it_matters": "Check passed.",
+              "remediation": null,
+              "reproduce": [],
+              "manual_steps": [],
+              "references": [],
+              "markdown": null
+            }
+          ],
+          "tables": [
+            {
+              "title": "Cookies",
+              "columns": [
+                "Name",
+                "Purpose",
+                "Secure",
+                "HttpOnly",
+                "SameSite",
+                "Lifetime",
+                "Domain",
+                "Path",
+                "Set by"
+              ],
+              "rows": [
+                [
+                  "sid",
+                  "session",
+                  "no",
+                  "yes",
+                  "-",
+                  "session",
+                  "host only",
+                  "/",
+                  "Set-Cookie"
+                ],
+                [
+                  "lang",
+                  "preference",
+                  "no",
+                  "no",
+                  "-",
+                  "730 days",
+                  "host only",
+                  "/",
+                  "Set-Cookie"
+                ]
+              ],
+              "styles": [],
+              "caption": null,
+              "grouped": false
+            }
+          ],
+          "not_assessed_reason": null,
+          "duration": 0.0
+        },
+        {
+          "module": "CacheGoblin",
+          "findings": [
+            {
+              "finding_id": "CCH-001",
+              "module": "CacheGoblin",
+              "title": "Caching weaknesses on sensitive pages",
+              "status": "low",
+              "affected_url": "https://app.example.com/login",
+              "observed": "1. LOW Sensitive page cacheable by shared caches: https://app.example.com/login, Cache-Control: public, max-age=600\n2. INFO no-cache used without no-store: https://app.example.com/account/login, Cache-Control: no-cache\nNo problem on: https://app.example.com/account",
+              "expected": null,
+              "why_it_matters": "1. public or s-maxage lets proxies and CDNs store the response and serve it to other users. The response contains: password form, anti-CSRF token, sets session cookie sid.\n2. no-cache still lets the browser and caches store the response; it only forces revalidation before reuse. The response contains: password form, anti-CSRF token, sets session cookie sid.",
+              "remediation": "1. Send Cache-Control: no-store (or private, no-cache at minimum).\n2. Use no-store to stop the response being written to disk.",
+              "reproduce": [
+                "curl -sI 'https://app.example.com/login' | grep -iE '^(cache-control|pragma|expires|vary):'",
+                "curl -sI 'https://app.example.com/account/login' | grep -iE '^(cache-control|pragma|expires|vary):'"
+              ],
+              "manual_steps": [],
+              "references": [
+                "https://developer.mozilla.org/en-US/docs/Web/HTTP/Headers/Cache-Control"
+              ],
+              "markdown": null
+            },
+            {
+              "finding_id": "",
+              "module": "CacheGoblin",
+              "title": "Caching of sensitive page",
+              "status": "ok",
+              "affected_url": "https://app.example.com/account",
+              "observed": "Cache-Control: no-store",
+              "expected": null,
+              "why_it_matters": "Check passed.",
+              "remediation": null,
+              "reproduce": [],
+              "manual_steps": [],
+              "references": [],
+              "markdown": null
+            }
+          ],
+          "tables": [],
+          "not_assessed_reason": null,
+          "duration": 0.0
+        },
+        {
+          "module": "CompressionGoblin",
+          "findings": [
+            {
+              "finding_id": "CMP-001",
+              "module": "CompressionGoblin",
+              "title": "BREACH conditions may be present",
+              "status": "info",
+              "affected_url": "https://app.example.com/login",
+              "observed": "Compressed (gzip) response contains a secret token (form field csrf_token): https://app.example.com/login\nCompressed (gzip) response contains a secret token (form field csrf_token): https://app.example.com/account/login\nAlso compressed, no token seen: https://app.example.com/",
+              "expected": null,
+              "why_it_matters": "HTTP compression is enabled on responses that hold a secret. If attacker-controlled input is reflected in the same compressed response, the token may be recoverable from response sizes.",
+              "remediation": "Mask tokens per response (XOR with a random value), or disable compression for responses containing secrets.",
+              "reproduce": [
+                "curl -s -o /dev/null -D - -H 'Accept-Encoding: gzip, br' 'https://app.example.com/login' | grep -i '^content-encoding:'"
+              ],
+              "manual_steps": [
+                "Check whether any request input is reflected in this response.",
+                "Check whether the token changes on every response.",
+                "Only report BREACH if reflection and a static token are both present."
+              ],
+              "references": [
+                "https://www.breachattack.com/"
+              ],
+              "markdown": null
+            },
+            {
+              "finding_id": "",
+              "module": "CompressionGoblin",
+              "title": "Response not compressed",
+              "status": "ok",
+              "affected_url": "https://app.example.com/account",
+              "observed": "No Content-Encoding",
+              "expected": null,
+              "why_it_matters": "Check passed.",
+              "remediation": null,
+              "reproduce": [],
+              "manual_steps": [],
+              "references": [],
+              "markdown": null
+            }
+          ],
+          "tables": [],
+          "not_assessed_reason": null,
+          "duration": 0.0
+        },
+        {
+          "module": "JSGoblin",
+          "findings": [
+            {
+              "finding_id": "JS-001",
+              "module": "JSGoblin",
+              "title": "Outdated JavaScript libraries",
+              "status": "medium",
+              "affected_url": "https://app.example.com/static/js/jquery.min.js",
+              "observed": "jQuery 1.12.4 in /static/js/jquery.min.js (latest 3.7.1, fixed in 3.5.0, global copy, also loaded: 3.7.1 in /static/js/vendor.js)\n  CVE-2020-11022  MEDIUM 6.1  Potential XSS in htmlPrefilter\nAngularJS 1.5.8 in /static/js/angular.min.js (latest 1.8.3 or later (cdnjs), deprecated by its maintainers, end of life, no known CVEs)\njQuery 2.2.4 in /static/js/legacy.js (latest 3.7.1, no known CVEs, global copy is 1.12.4)\nKnockout 3.4.0 in / (latest 3.5.1, no known CVEs)\nMoment.js 2.18.1 in /static/js/moment.min.js (latest 2.30.1, replaced by luxon 3.5.0, no known CVEs)",
+              "expected": null,
+              "why_it_matters": "Each library is older than its latest release. Those with advisories are inside a published affected range; whether each issue is exploitable depends on how the library is used. Raised at the worst level among them, from the highest CVSS score or advisory severity.",
+              "remediation": "jQuery: upgrade to 3.5.0 or later (latest 3.7.1)\nAngularJS: move to a maintained alternative (deprecated)\njQuery: plan an upgrade to 3.7.1\nKnockout: plan an upgrade to 3.5.1\nMoment.js: move to luxon (latest 3.5.0)",
+              "reproduce": [
+                "curl -s 'https://app.example.com/static/js/jquery.min.js' | grep -oF 'v1.12.4'",
+                "curl -s 'https://app.example.com/static/js/angular.min.js' | grep -oF 'v1.5.8'",
+                "curl -s 'https://app.example.com/static/js/legacy.js' | grep -oF 'v2.2.4'",
+                "Open https://app.example.com/ and run in the DevTools console: ko.version",
+                "curl -s 'https://app.example.com/static/js/moment.min.js' | grep -oF 'v2.18.1'"
+              ],
+              "manual_steps": [
+                "Check whether the application uses the affected functions before reporting each advisory as exploitable."
+              ],
+              "references": [
+                "https://osv.dev/vulnerability/GHSA-gxr4-xjj5-5px2"
+              ],
+              "markdown": "| Library | Installed version | Latest version | CVEs |\n| --- | --- | --- | --- |\n| jQuery | 1.12.4 (global), 2.2.4, 3.7.1 in /static/js/vendor.js | 3.7.1 | 1.12.4: CVE-2020-11022; 2.2.4: None known |\n| AngularJS | 1.5.8 | Unsupported (latest 1.8.3) | None known |\n| Knockout | 3.4.0 | 3.5.1 | None known |\n| Moment.js | 2.18.1 | Replaced by luxon 3.5.0 | None known |"
+            }
+          ],
+          "tables": [],
+          "not_assessed_reason": null,
+          "duration": 0.0
+        },
+        {
+          "module": "TLSGoblin",
+          "findings": [
+            {
+              "finding_id": "TLS-001",
+              "module": "TLSGoblin",
+              "title": "SSLv3 offered",
+              "status": "high",
+              "affected_url": "https://app.example.com/",
+              "observed": "testssl CRITICAL: offered\nPOODLE (SSLv3), testssl HIGH: VULNERABLE, uses SSLv3+CBC",
+              "expected": null,
+              "why_it_matters": "Old protocol versions have known weaknesses and are disabled in modern browsers.\nRating: testssl.sh CRITICAL (bold red), raised here as HIGH.",
+              "remediation": null,
+              "reproduce": [
+                "testssl -p https://app.example.com/"
+              ],
+              "manual_steps": [],
+              "references": [],
+              "markdown": null
+            },
+            {
+              "finding_id": "TLS-002",
+              "module": "TLSGoblin",
+              "title": "Other: brand_new_check",
+              "status": "high",
+              "affected_url": "https://app.example.com/",
+              "observed": "testssl HIGH: broken",
+              "expected": null,
+              "why_it_matters": "testssl.sh rates this, and ProbeGoblin has no explanation of its own for it yet. Run testssl.sh on the target and read its output.\nRating: testssl.sh HIGH (red), raised here as HIGH.",
+              "remediation": null,
+              "reproduce": [
+                "testssl https://app.example.com/"
+              ],
+              "manual_steps": [],
+              "references": [],
+              "markdown": null
+            },
+            {
+              "finding_id": "TLS-003",
+              "module": "TLSGoblin",
+              "title": "Weaker ciphers offered",
+              "status": "medium",
+              "affected_url": "https://app.example.com/",
+              "observed": "MEDIUM (testssl MEDIUM) Triple DES and IDEA ciphers: offered\nLOW (testssl LOW) SWEET32: uses 64 bit block ciphers\nMEDIUM (testssl HIGH) RC4: VULNERABLE, Detected ciphers: RC4-SHA\nMEDIUM (testssl HIGH) FREAK: VULNERABLE, uses EXPORT RSA ciphers\nLOW (testssl LOW) LUCKY13: potentially vulnerable, uses TLS CBC ciphers\nLOW (testssl LOW) BEAST: VULNERABLE -- but also supports higher protocols\nCBC ciphers on TLS 1.0: AES128-SHA DES-CBC3-SHA",
+              "expected": null,
+              "why_it_matters": "Weaker cipher suites reduce the protection of the connection. The attacks listed (SWEET32, RC4, FREAK, LUCKY13, BEAST) depend on these ciphers, so removing them fixes those too.\nRating: each cipher keeps testssl.sh's rating, the finding takes the worst.",
+              "remediation": "Disable CBC and other non-AEAD cipher suites; keep AES-GCM and ChaCha20-Poly1305 with ECDHE.",
+              "reproduce": [
+                "testssl -s https://app.example.com/",
+                "testssl -W https://app.example.com/",
+                "testssl -4 https://app.example.com/",
+                "testssl -F https://app.example.com/",
+                "testssl -L https://app.example.com/",
+                "testssl -A https://app.example.com/"
+              ],
+              "manual_steps": [],
+              "references": [],
+              "markdown": null
+            },
+            {
+              "finding_id": "TLS-004",
+              "module": "TLSGoblin",
+              "title": "Forward secrecy: Post-quantum key exchange",
+              "status": "info",
+              "affected_url": "https://app.example.com/",
+              "observed": "testssl LOW: No KEMs offered",
+              "expected": null,
+              "why_it_matters": "Without forward secrecy, a stolen server key decrypts recorded traffic.\nRating: testssl.sh LOW (bold yellow), raised here as INFO.",
+              "remediation": null,
+              "reproduce": [
+                "testssl -f https://app.example.com/"
+              ],
+              "manual_steps": [],
+              "references": [],
+              "markdown": null
+            }
+          ],
+          "tables": [],
+          "not_assessed_reason": null,
+          "duration": 0.0
+        }
+      ],
+      "skipped_urls": [],
+      "interrupted": false,
+      "counts": {
+        "low": 3,
+        "info": 4,
+        "manual_check": 1,
+        "ok": 5,
+        "medium": 2,
+        "high": 2
+      }
+    }
+  ]
+}

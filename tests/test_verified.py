@@ -17,6 +17,7 @@ from evidencegoblin.rules.javascript import UNCONFIRMED_MISS
 from tests.conftest import (
     FIXTURES,
     FakeRunner,
+    curl_sections,
     fast_settings,
     load_testssl,
     make_finding,
@@ -119,7 +120,7 @@ def test_each_library_form_gets_its_rule(tmp_path):
     assert by_id["JS-006"].values["literal"] == LODASH
     manual = {o.finding.finding_id: o.reason for o in plan_.outcomes}
     assert "runtime" in manual["JS-004"]
-    assert "URL path only" in manual["JS-005"]
+    assert "script's URL" in manual["JS-005"]
     assert "JS-007" not in manual and plan_.ignored == 1  # NOT ASSESSED
 
 
@@ -149,7 +150,7 @@ def test_confirmed_banner_is_grepped_and_its_line_boxed(tmp_path):
     body = f"{BANNER}\n!function(e,t){{}}(this);\n"
     plan_, options = only(tmp_path, "JS-001")
     capture = plan_.captures[0]
-    sections, missing, _ = Executor(options, FakeRunner({JQUERY: body})).curl_sections(capture)
+    sections, missing, _ = curl_sections(Executor(options, FakeRunner({JQUERY: body})), capture)
     head, output = sections[0]
     assert missing == {}
     assert head.text.endswith(f"| grep -n -F '{BANNER}'")
@@ -161,7 +162,7 @@ def test_minified_file_boxes_the_match_not_the_whole_line(tmp_path):
     body = "x" * 3000 + SIGNATURE + "y" * 3000 + "\n"
     plan_, options = only(tmp_path, "JS-002")
     capture = plan_.captures[0]
-    sections, _, _ = Executor(options, FakeRunner({HANDLEBARS: body})).curl_sections(capture)
+    sections, _, _ = curl_sections(Executor(options, FakeRunner({HANDLEBARS: body})), capture)
     assert boxed(sections) == [SIGNATURE]
 
 
@@ -196,7 +197,7 @@ def test_file_hash_shows_sha1sum_and_boxes_the_digest(tmp_path):
     capture = plan_.captures[0]
     produced = Executor(options, FakeRunner({MOMENT: MOMENT_BODY})).run(capture)
     assert produced.missing == {} and produced.files[0].exists()
-    sections, _, _ = Executor(options, FakeRunner({MOMENT: MOMENT_BODY})).curl_sections(capture)
+    sections, _, _ = curl_sections(Executor(options, FakeRunner({MOMENT: MOMENT_BODY})), capture)
     head, output = sections[0]
     assert head.text.endswith("| sha1sum")
     digest = capture.values["sha1"]

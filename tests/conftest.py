@@ -72,6 +72,14 @@ class FakeRunner:
         return CommandResult(list(argv), text.encode(), "", self.returncode)
 
 
+def curl_sections(executor, capture):
+    """(sections, findings not found, boxed text) of a capture that runs one command."""
+    sections = executor.fetch(capture, [capture])
+    missing, signature = executor.check(capture, sections)
+    executor.finish(sections, capture.values.get("captions", []), [capture])
+    return sections, missing, signature
+
+
 def load_testssl(name: str) -> str:
     return (FIXTURES / "testssl" / f"{name}.txt").read_text(encoding="utf-8")
 

@@ -58,6 +58,7 @@ class Finding:
     why: str = ""
     fix: str = ""
     reproduce: list[str] = field(default_factory=list)
+    reproduce_cut: bool = False  # PortGoblin left some commands out of the text
     manual: list[str] = field(default_factory=list)
     refs: list[str] = field(default_factory=list)
     source: str = ""

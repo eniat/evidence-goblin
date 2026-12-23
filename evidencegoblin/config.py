@@ -23,6 +23,7 @@ class Settings:
     nmap_timeout: float = 300
     tool_timeout: float = 120  # netexec and smbclient
     max_hosts: int | None = None  # PortGoblin: images per finding ID
+    login: tuple[str, ...] = ()  # login pages to frame first, a path or a URL
     cookie: str | None = None
     headers: dict[str, str] = field(default_factory=dict)
     issues_only: bool = False
@@ -70,12 +71,25 @@ FONT_DIRS = [
 ]
 
 
+# A session ID or token in a URL, as ProbeGoblin's "Session token in URL" looks for them.
+URL_TOKEN = re.compile(
+    r"(?i)[;?&](?:jsessionid|phpsessid|aspsessionid[a-z]*|sessionid|session_id|sessid|sid|cfid|"
+    r"cftoken|access_token|auth_token|id_token|api_key|apikey|token)=([^&;#\"'\s<>]+)"
+)
+
+
+def hide_tokens(text: str) -> str:
+    """Text for places that cannot be blurred, such as titles and file names."""
+    return URL_TOKEN.sub(lambda m: m.group(0)[: -len(m.group(1))] + "...", text)
+
+
 # Blur patterns. Group 1 is the value that gets blurred; names stay readable.
 # The secret patterns mirror ProbeGoblin's (probegoblin/core/secrets.py) so anything it
 # reported as a secret is also blurred here.
 BLUR_DEFAULTS: list[re.Pattern] = [
     re.compile(r"(?i)^set-cookie:\s*[^=;\s]+=([^;\r\n]*)"),
     re.compile(r"(?i)authorization:\s*(?:(?:bearer|basic|digest|token|negotiate)\s+)?([^'\r\n]+)"),
+    URL_TOKEN,
     re.compile(r"\b(eyJ[A-Za-z0-9_-]{8,}\.eyJ[A-Za-z0-9_-]{8,}\.[A-Za-z0-9_-]{8,})\b"),
     re.compile(r"\b((?:AKIA|ASIA)[0-9A-Z]{16})\b"),
     re.compile(r"(?i)aws.{0,20}?(?:secret|private).{0,20}?['\"]([0-9a-zA-Z/+]{40})['\"]"),

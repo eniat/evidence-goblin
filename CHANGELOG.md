@@ -4,6 +4,37 @@ All notable changes to EvidenceGoblin are listed here. The format follows [Keep 
 
 ## [Unreleased]
 
+## [0.1.3] - 2026-12-23
+
+Reads every finding ProbeGoblin 0.1.5 and PortGoblin 0.1.5 can raise. Saves from earlier versions of both still work.
+
+### Added
+
+- PortGoblin 0.1.4 and 0.1.5 findings: `Mail login allowed without encryption`, `SMTP VRFY or EXPN offered`, `Basic authentication over plain HTTP`, `Java debug port reachable`, `Java RMI or AJP exposed`, `NTLM discloses host and domain names` (RDP included), `Open DNS recursion`, `NTP discloses version and host details`, `IKE VPN identified`, `Unauthenticated Memcached` (TCP and UDP), `Kubernetes API answers anonymous requests`, `etcd answers without a client certificate`, `Edge device identified`, `Edge device version not known` and the five new internet exposure titles.
+- PortGoblin's merged findings: each port keeps its own level, and its image boxes only the problems listed for that port. `SMB shares listed without a password` and `SMB null or guest session accepted` rerun only the sessions that were accepted. SSLv3 and its CBC warning (POODLE) are boxed in one image. `End-of-life software` is matched per line.
+- ProbeGoblin 0.1.4 and 0.1.5 findings: the two cookie findings per site, `Software disclosed in response headers`, the two combined caching findings, `Permissions-Policy header`, `Data returned without logging in`, `Sensitive fields returned without logging in`, the new disclosure paths, post-quantum key exchange and testssl's `Other` and `HTTP response` results. SWEET32, BEAST, LUCKY13, RC4, FREAK and POODLE are shown with the finding they were merged into.
+- Endpoint images show field names only. Every value is replaced before the image is drawn, and an answer that is not JSON gets no image.
+- `--login`: the login page to use for the clickjacking PoC, as a path or URL. Repeatable.
+- Manual findings with their steps, and no command run: SMTP open relay, DNS zone transfer, NTP monlist, IKE aggressive mode, anonymous kubelet access and `Outdated services`.
+- A test per Goblin that fails when one of its titles has no rule, manual reason or skip reason.
+
+### Changed
+
+- Fewer images. Findings that one command proves share an image, a finding on several URLs, libraries, cookies or ports is one image with a section for each (up to 6), and an exposed port already shown open in another image is not captured again.
+- One clickjacking PoC per target instead of one per page: `--login` first, then a login page listed in the file, then the page ProbeGoblin reported.
+- `--max-hosts` keeps at least one image of every different problem, end-of-life product, edge device and SMB session, going over the limit when it has to and saying so. Each port left out is listed with the reason.
+- A problem that no longer shows is reported as `no longer there` and never boxed, and a closed port is reported as closed.
+- nmap's raw answers of services it did not recognise are left out of the images.
+- `Favicon hash`, `Caching on static resources` and `security.txt not present` get no image: they prove nothing on their own.
+
+### Fixed
+
+- One fact about a JavaScript library that EvidenceGoblin did not know (`global copy`, `also loaded`, `replaced by`, `deprecated by its maintainers`) made every library fall back to its file name. Lines are now read one library at a time.
+- A library found only at runtime was reported under the target's host name, and one whose version came only from a script URL as found at runtime.
+- Session IDs and tokens in a URL could be read in the command, title or file name. They are now hidden everywhere.
+- Blurred text was drawn and then blurred. It is now replaced first, so the real value is never in the image.
+- `Direct IP access possible` could box a redirect instead of the application.
+
 ## [0.1.2] - 2026-12-20
 
 ### Added
@@ -70,7 +101,8 @@ First release.
 - GitHub Actions CI on Python 3.11, 3.12 and 3.13: ruff, black and pytest.
 - Releases are built from version tags by the release workflow.
 
-[Unreleased]: https://github.com/eniat/evidence-goblin/compare/v0.1.2...HEAD
+[Unreleased]: https://github.com/eniat/evidence-goblin/compare/v0.1.3...HEAD
+[0.1.3]: https://github.com/eniat/evidence-goblin/compare/v0.1.2...v0.1.3
 [0.1.2]: https://github.com/eniat/evidence-goblin/compare/v0.1.1...v0.1.2
 [0.1.1]: https://github.com/eniat/evidence-goblin/compare/v0.1.0...v0.1.1
 [0.1.0]: https://github.com/eniat/evidence-goblin/releases/tag/v0.1.0

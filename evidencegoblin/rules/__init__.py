@@ -111,6 +111,13 @@ class Rule:
     verify: Callable[[list, dict], str | None] | None = None
     keep: tuple[str, ...] = ()  # output lines always kept when trimming (headings)
     seconds: float = 0  # rough run time per IP, for testssl estimates
+    no_auth: bool = False  # leave out --cookie and --header: the finding is about no login
+    port_only: bool = False  # the open port line is all the evidence there is
+
+    @property
+    def shows_port(self) -> bool:
+        """An nmap run whose output has the port's own line, besides its proof."""
+        return self.command[:3] == ("nmap", "-Pn", "-sV") and not self.port_only
 
     def matches(self, finding: Finding) -> re.Match | None:
         if finding.tool != self.tool or finding.prefix != self.prefix:
@@ -210,6 +217,29 @@ def is_dns_name(text: str) -> bool:
 
 def observed_lines(finding: Finding) -> list[str]:
     return [line.strip() for line in finding.observed.lines if line.strip()]
+
+
+def observed_text(finding: Finding) -> str:
+    """Observed on one line, so a value that wrapped in the saved text reads the same as JSON."""
+    return " ".join(finding.observed.text.split())
+
+
+PER_URL = re.compile(r"(?:^|(?<=\s))(https?://\S+?): ")
+
+
+def per_url(finding: Finding) -> list[tuple[str, str]]:
+    """[(url, result)] from an Observed with a line per URL ("https://x/a: 401 ..."), as in one
+    finding per site; the finding's own URL when there is one result for all."""
+    text = observed_text(finding)
+    if not re.match(r"https?://\S+?: ", text):
+        return [(finding.url, text)]
+    pieces = PER_URL.split(text)
+    return [(pieces[i], pieces[i + 1].strip()) for i in range(1, len(pieces) - 1, 2)]
+
+
+def listed_urls(finding: Finding, _target: Target) -> dict:
+    """Up to 3 URLs of a finding that covers a site with a line per URL."""
+    return {"urls": [url for url, _ in per_url(finding)][:3]}
 
 
 def observed_entries(finding: Finding) -> list[str]:

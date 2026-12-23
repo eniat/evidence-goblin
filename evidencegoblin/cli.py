@@ -186,11 +186,14 @@ def capture(
     out: Path = typer.Option(Path("evidence"), "--out", help="Base folder for images."),
     yes: bool = typer.Option(False, "--yes", "-y", help="Skip prompts (keeps existing files)."),
     overwrite: bool = typer.Option(False, "--overwrite", help="Replace existing images."),
+    login: list[str] = typer.Option(
+        [], "--login", help="Login page path or URL to use for the clickjacking PoC. Repeatable."
+    ),
     cookie: str | None = typer.Option(None, "--cookie", help="Cookie header to send."),
     header: list[str] = typer.Option(None, "--header", help="Extra header 'Name: value'."),
     wrap: int = typer.Option(140, "--wrap", min=40, help="Characters before lines wrap."),
     max_hosts: int | None = typer.Option(
-        None, "--max-hosts", min=1, help="PortGoblin: images per finding (first N hosts)."
+        None, "--max-hosts", min=1, help="PortGoblin: ports shown per finding."
     ),
 ) -> None:
     """Capture PoC images for the findings in saved ProbeGoblin or PortGoblin output."""
@@ -198,6 +201,7 @@ def capture(
         out_dir=out,
         wrap=wrap,
         max_hosts=max_hosts,
+        login=tuple(login),
         cookie=cookie,
         headers=dict(parse_header(h) for h in header or []),
         issues_only=issues_only,
@@ -258,11 +262,11 @@ def preflight(work: Plan, settings: Settings, existing: list[Capture]) -> None:
     if bare:
         shown = ", ".join(bare[:12]) + (f" (+{len(bare) - 12} more)" if len(bare) > 12 else "")
         grid.add_row("Hosts", f"{len(bare)}: {shown}")
-    requests = sum(c.requests for c in work.captures if c.rule.runner == "curl")
+    requests = sum(c.requests for c in work.runs if c.rule.runner == "curl")
     grid.add_row(
         "Captures",
         f"{len(work.captures)} images from "
-        f"{len({id(f) for c in work.captures for f in c.findings})} findings",
+        f"{len({id(f) for c in work.captures for f in c.all_findings})} findings",
     )
     tools = []
     if requests:
@@ -287,6 +291,8 @@ def preflight(work: Plan, settings: Settings, existing: list[Capture]) -> None:
         f"{counts[Result.MANUAL]} manual, {counts[Result.SKIPPED]} skipped, "
         f"{counts[Result.FAILED]} failed before sending",
     )
+    for note in work.notes:
+        grid.add_row("Note", Text(note))
     if work.ignored:
         grid.add_row("Ignored", f"{work.ignored} OK, NOT ASSESSED or filtered out")
     if existing:
@@ -320,7 +326,7 @@ def keep_existing(work: Plan, existing: list[Capture], settings: Settings) -> No
         work.captures.remove(item)
         work.outcomes += [
             Outcome(f, item.target, Result.SKIPPED, "image exists", item.path)
-            for f in item.findings
+            for f in item.all_findings
         ]
 
 

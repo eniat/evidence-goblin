@@ -1,0 +1,289 @@
+PortGoblin 0.1.5 | Knocking on every door
+
+╭──────────────────────────────────────────────────────────────────────────────────────────────────────────────────────╮
+│ Mode     External |                                                                                                  │
+│ Targets   (0 hosts)                                                                                                  │
+│ Live     1 host | 11 TCP open | 4 UDP open | 0 UDP open|filtered                                                     │
+│ Results  1 critical | 4 high | 5 medium | 4 low | 3 info | 5 manual checks | 1 observation | 0 not assessed          │
+╰──────────────────────────────────────────────────────────────────────────────────────────────────────────────────────╯
+
+Quick wins   1 critical | 4 high | 5 medium | 4 low | 3 info | 5 manual checks
+
+   CRITICAL   JAVA-001  Java debug port reachable (1 host)
+    Hosts          203.0.113.10:5005                                                                                    
+    Observed       203.0.113.10:5005: JDWP answered (Java version: 11.0.2)                                              
+    Why            The Java Debug Wire Protocol has no authentication. Anyone who can reach it can run code as the      
+                   Java process.                                                                                        
+    Fix            Turn the debug agent off (remove -agentlib:jdwp or -Xrunjdwp from the Java options), or bind it to   
+                   localhost.                                                                                           
+    Reproduce      nmap -Pn -sV --script jdwp-info -p 5005 203.0.113.10                                                 
+
+   HIGH   EXPOSE-001  iSCSI storage exposed to the internet (1 host)
+    Hosts          203.0.113.10:3260                                                                                    
+    Observed       203.0.113.10:3260: TCP 3260 open, iscsi                                                              
+    Why            iSCSI gives access to whole disks. Without CHAP anyone who can reach it can mount them, and with it  
+                   the traffic is still not encrypted.                                                                  
+    Fix            Remove the service from the internet: allow only known source addresses at the firewall, or put it   
+                   behind a VPN.                                                                                        
+    Reproduce      nmap -Pn -sV -p 3260 203.0.113.10                                                                    
+
+   HIGH   K8S-001  etcd answers without a client certificate (1 host)
+    Hosts          203.0.113.10:2379                                                                                    
+    Observed       203.0.113.10:2379: etcd 3.4.3 answered /version without a client certificate                         
+    Why            etcd holds a cluster's state, including Kubernetes secrets. It does not ask for a client             
+                   certificate, so unless its own user accounts are turned on, anyone can read and change every key.    
+    Fix            Turn on client certificate authentication (--client-cert-auth and --trusted-ca-file) and allow only  
+                   the API servers at the firewall.                                                                     
+    Reproduce      curl -sk https://203.0.113.10:2379/version                                                           
+    Manual         Confirm with the client before reading any key. etcdctl --endpoints=https://203.0.113.10:2379 auth   
+                   status shows whether accounts are on.                                                                
+
+   HIGH   MEMCACHED-001  Unauthenticated Memcached (1 host, 2 services)
+    Hosts          203.0.113.10:11211, 203.0.113.10:11211/udp                                                           
+    Observed       203.0.113.10:11211: statistics answered without a login (Memcached 1.5.6)                            
+                   203.0.113.10:11211/udp: statistics answered without a login (Memcached 1.5.6)                        
+    Why            Anyone who can reach the port can read, change and delete everything in the cache, often sessions    
+                   and personal data.                                                                                   
+                   Anyone who can reach the port can read, change and delete everything in the cache, often sessions    
+                   and personal data. Over UDP the server can also be used to amplify denial of service attacks, by up  
+                   to 50,000 times.                                                                                     
+    Fix            Bind Memcached to localhost or a private address (-l), turn UDP off (-U 0), and block the port at    
+                   the firewall.                                                                                        
+    Reproduce      nmap -Pn -sV --script memcached-info -p 11211 203.0.113.10                                           
+                   sudo nmap -Pn -sV -sU --script memcached-info -p 11211 203.0.113.10                                  
+
+   HIGH   WEB-001  Basic authentication over plain HTTP (1 host)
+    Hosts          203.0.113.10:8080                                                                                    
+    Observed       203.0.113.10:8080: WWW-Authenticate: Basic (realm=Router\x0D)                                        
+    Why            Basic authentication sends the username and password, only base64 encoded, with every request. Over  
+                   plain HTTP anyone on the path can read them.                                                         
+    Fix            Serve the page over HTTPS only and redirect HTTP before asking for credentials.                      
+    Reproduce      nmap -Pn -sV --script http-auth -p 8080 203.0.113.10                                                 
+                   curl -sI http://203.0.113.10:8080/                                                                   
+
+   MEDIUM   DNS-001  Open DNS recursion (1 host)
+    Hosts          203.0.113.10:53/udp                                                                                  
+    Observed       203.0.113.10:53/udp: answered a recursive lookup of an outside name                                  
+    Why            The server looks up any name for anyone. Open resolvers are used to amplify denial of service        
+                   attacks and are easier to poison.                                                                    
+    Fix            Allow recursion only for the client's own networks (BIND: allow-recursion), or turn it off on an     
+                   authoritative server.                                                                                
+    Reproduce      sudo nmap -Pn -sV -sU --script dns-recursion -p 53 203.0.113.10                                      
+                   dig @203.0.113.10 example.com A +recurse                                                             
+
+   MEDIUM   EXPOSE-002  Message queue or cluster service exposed to the internet (1 host)
+    Hosts          203.0.113.10:5672                                                                                    
+    Observed       203.0.113.10:5672: TCP 5672 open, RabbitMQ 3.7.8                                                     
+    Why            MQTT, RabbitMQ, ZooKeeper and Kafka carry messages and settings between servers. Many are set up     
+                   with no login or a default one, and anyone who gets in can read and change what the servers behind   
+                   them act on.                                                                                         
+    Fix            Remove the service from the internet: allow only known source addresses at the firewall, or put it   
+                   behind a VPN.                                                                                        
+    Reproduce      nmap -Pn -sV -p 5672 203.0.113.10                                                                    
+
+   MEDIUM   EXPOSE-003  Container or orchestration API exposed to the internet (1 host)
+    Hosts          203.0.113.10:6443                                                                                    
+    Observed       203.0.113.10:6443: TCP 6443 open, https                                                              
+    Why            These APIs control the containers and often the host. Even with authentication on, they should only  
+                   be reachable from management networks.                                                               
+    Fix            Remove the service from the internet: allow only known source addresses at the firewall, or put it   
+                   behind a VPN.                                                                                        
+    Reproduce      nmap -Pn -sV -p 6443 203.0.113.10                                                                    
+
+   MEDIUM   EXPOSE-004  Database service exposed to the internet (1 host, 2 services)
+    Hosts          203.0.113.10:11211, 203.0.113.10:11211/udp                                                           
+    Observed       203.0.113.10:11211: TCP 11211 open, Memcached 1.5.6                                                  
+                   203.0.113.10:11211/udp: UDP 11211 open, Memcached 1.5.6                                              
+    Why            Databases reachable from the internet are open to password guessing and to any unauthenticated       
+                   access or vulnerability in the server, and hold the data an attacker is after.                       
+    Fix            Remove the service from the internet: allow only known source addresses at the firewall, or put it   
+                   behind a VPN.                                                                                        
+    Reproduce      nmap -Pn -sV -p 11211 203.0.113.10                                                                   
+                   sudo nmap -Pn -sU -sV -p 11211 203.0.113.10                                                          
+
+   MEDIUM   MAIL-001  Mail login allowed without encryption (1 host, 3 services)
+    Hosts          203.0.113.10:25, 203.0.113.10:143, 203.0.113.10:110                                                  
+    Observed       203.0.113.10:25: SMTP offers AUTH PLAIN, AUTH LOGIN without TLS                                      
+                   203.0.113.10:143: IMAP offers AUTH=PLAIN without TLS                                                 
+                   203.0.113.10:110: POP3 offers USER, SASL PLAIN without TLS                                           
+    Why            The server offers these logins before the connection is encrypted, so a mail client can send its     
+                   username and password in clear text.                                                                 
+    Fix            Offer logins only after STARTTLS (Postfix: smtpd_tls_auth_only = yes; Dovecot:                       
+                   disable_plaintext_auth = yes), or only on the TLS ports 465, 993 and 995.                            
+    Reproduce      nmap -Pn -sV --script smtp-commands -p 25 203.0.113.10                                               
+                   nmap -Pn -sV --script imap-capabilities -p 143 203.0.113.10                                          
+                   (+1 more, --verbose shows all)                                                                       
+
+   LOW   EXPOSE-005  Printer service exposed to the internet (1 host)
+    Hosts          203.0.113.10:9100                                                                                    
+    Observed       203.0.113.10:9100: TCP 9100 open, jetdirect                                                          
+    Why            Anyone can print to the device, and printers often give away documents, address books and stored     
+                   credentials.                                                                                         
+    Fix            Remove the service from the internet: allow only known source addresses at the firewall, or put it   
+                   behind a VPN.                                                                                        
+    Reproduce      nmap -Pn -sV -p 9100 203.0.113.10                                                                    
+
+   LOW   K8S-002  Kubernetes API answers anonymous requests (1 host)
+    Hosts          203.0.113.10:6443                                                                                    
+    Observed       203.0.113.10:6443: Kubernetes v1.18.2 answered /version without credentials                          
+    Why            Anonymous requests are on, and the version is given to anyone. Kubernetes allows /version by         
+                   default, so this does not show that anything else can be read.                                       
+    Fix            Set --anonymous-auth=false on the API server if nothing needs it, and check which roles are bound    
+                   to system:anonymous and system:unauthenticated.                                                      
+    Reproduce      curl -sk https://203.0.113.10:6443/version                                                           
+    Manual         List what anonymous users may do: kubectl --insecure-skip-tls-verify --server                        
+                   https://203.0.113.10:6443 auth can-i --list                                                          
+
+   LOW   TLS-001  Legacy SSL or TLS protocols offered (1 host)
+    Hosts          203.0.113.10:25                                                                                      
+    Observed       203.0.113.10:25: 1. LOW TLS 1.0 offered: TLSv1.0 accepted                                            
+    Why            TLS 1.0 is deprecated (RFC 8996).                                                                    
+                   LOW at most, because SMTP on port 25 falls back to plain text by design: a sender that refuses weak  
+                   TLS delivers the mail with no encryption at all.                                                     
+    Fix            Offer TLS 1.2 and 1.3 only.                                                                          
+    Reproduce      nmap -Pn -sV --script ssl-enum-ciphers -p 25 203.0.113.10                                            
+
+   LOW   TLS-002  Weak TLS certificate key or signature (1 host)
+    Hosts          203.0.113.10:25                                                                                      
+    Observed       203.0.113.10:25: 1. LOW TLS certificate key under 2048 bits: RSA 1024-bit key                        
+                   203.0.113.10:25: 2. LOW TLS certificate signed with SHA-1: signature sha1WithRSAEncryption           
+    Why            TLS certificate key under 2048 bits: Keys under 2048 bits are below current minimums and may be      
+                   factorable.                                                                                          
+                   TLS certificate signed with SHA-1: SHA-1 signatures can be forged with collision attacks.            
+                   LOW at most, because SMTP on port 25 falls back to plain text by design: a sender that refuses weak  
+                   TLS delivers the mail with no encryption at all.                                                     
+    Fix            Reissue the certificate with an RSA key of 2048 bits or more (or ECDSA) and a SHA-256 signature.     
+    Reproduce      nmap -Pn -sV --script ssl-cert -p 25 203.0.113.10                                                    
+
+   INFO   IKE-001  IKE VPN identified (1 host)
+    Hosts          203.0.113.10:500/udp                                                                                 
+    Observed       203.0.113.10:500/udp: Cisco VPN Concentrator (XAUTH)                                                 
+    Why            An IPsec VPN gateway answers here. Listed so the client can confirm it is meant to be reachable and  
+                   kept patched.                                                                                        
+    Reproduce      sudo nmap -Pn -sV -sU --script ike-version -p 500 203.0.113.10                                       
+
+   INFO   MAIL-002  SMTP VRFY or EXPN offered (1 host)
+    Hosts          203.0.113.10:25                                                                                      
+    Observed       203.0.113.10:25: VRFY, EXPN                                                                          
+    Why            VRFY and EXPN can tell anyone which mailboxes and lists exist. Many servers list VRFY but give the   
+                   same answer for every name, so confirm it by hand.                                                   
+    Fix            Turn the commands off (Postfix: disable_vrfy_command = yes).                                         
+    Reproduce      nmap -Pn -sV --script smtp-commands -p 25 203.0.113.10                                               
+
+   INFO   NTP-001  NTP discloses version and host details (1 host)
+    Hosts          203.0.113.10:123/udp                                                                                 
+    Observed       203.0.113.10:123/udp: version=ntpd 4.2.6p5, system=Linux/3.10.0, refid=10.0.0.1                      
+    Why            The server answers NTP control queries, which give its version, operating system and time source to  
+                   anyone.                                                                                              
+    Fix            Refuse control queries (ntp.conf: restrict default noquery).                                         
+    Reproduce      sudo nmap -Pn -sV -sU --script ntp-info -p 123 203.0.113.10                                          
+
+   MANUAL CHECK   DNS-002  DNS zone transfer not tested (1 host)
+    Hosts          203.0.113.10:53                                                                                      
+    Observed       203.0.113.10:53: DNS open, zone transfer not tested                                                  
+    Why            A zone transfer lists every name in the zone, including internal ones. PortGoblin does not try it:   
+                   it needs the client's domain names.                                                                  
+    Reproduce      dig axfr @203.0.113.10 <domain>                                                                      
+    Manual         Run it for each of the client's domains this server answers for.                                     
+
+   MANUAL CHECK   IKE-002  IKE aggressive mode not tested (1 host)
+    Hosts          203.0.113.10:500/udp                                                                                 
+    Observed       203.0.113.10:500/udp: IKE open, aggressive mode not tested                                           
+    Why            In aggressive mode a gateway that uses a pre-shared key sends a hash of it to anyone who asks,       
+                   which can then be cracked offline.                                                                   
+    Fix            Turn aggressive mode off, or use certificates instead of a pre-shared key.                           
+    Reproduce      sudo ike-scan -M -A --id=vpn 203.0.113.10                                                            
+    Manual         A reply with a Hash payload means aggressive mode is on. Try the group names the client gives you    
+                   as --id. Needs root: ike-scan sends from UDP port 500.                                               
+
+   MANUAL CHECK   K8S-003  Kubelet may allow anonymous access (1 host)
+    Hosts          203.0.113.10:10250                                                                                   
+    Observed       203.0.113.10:10250: GET /version without credentials gave HTTP 404, not 401 or 403                   
+    Why            A kubelet that wants credentials answers 401 or 403. This one answered 404, so it probably lets      
+                   anyone in. Anonymous access to the kubelet lists every pod on the node and usually allows commands   
+                   to be run in them.                                                                                   
+    Fix            Set authentication.anonymous.enabled: false and authorization.mode: Webhook in the kubelet           
+                   configuration, and turn the read-only port 10255 off.                                                
+    Reproduce      curl -sk https://203.0.113.10:10250/pods                                                             
+    Manual         Confirm it: a list of pods without credentials means access is open.                                 
+
+   MANUAL CHECK   MAIL-003  SMTP open relay not tested (1 host)
+    Hosts          203.0.113.10:25                                                                                      
+    Observed       203.0.113.10:25: SMTP open, relaying not tested                                                      
+    Why            An open relay lets anyone send mail through the server. PortGoblin does not test this: the test      
+                   tries to pass mail to outside addresses.                                                             
+    Reproduce      nmap -Pn -sV --script smtp-open-relay -p 25 203.0.113.10                                             
+    Manual         Run smtp-open-relay only when the rules of engagement allow it: nmap lists it as intrusive.          
+
+   MANUAL CHECK   NTP-002  NTP monlist not tested (1 host)
+    Hosts          203.0.113.10:123/udp                                                                                 
+    Observed       203.0.113.10:123/udp: NTP open, monlist not tested                                                   
+    Why            Old ntpd versions answer monlist with up to 600 addresses, which is used to amplify denial of        
+                   service attacks. PortGoblin does not send it: nmap lists ntp-monlist as intrusive.                   
+    Reproduce      sudo nmap -Pn -sU --script ntp-monlist -p 123 203.0.113.10                                           
+    Manual         Run it only when the rules of engagement allow intrusive scripts.                                    
+
+Observations   1
+
+   OBSERVATION   SCOPE-001  Certificate names not in the scope (1 host)
+    Hosts          203.0.113.10:25                                                                                      
+    Observed       203.0.113.10:25: mail.acme.example                                                                   
+    Why            The certificate names hosts that are not in the scope. They were not scanned, and need the client's  
+                   approval before they are.                                                                            
+    Reproduce      nmap -Pn -sV --script ssl-cert -p 25 203.0.113.10                                                    
+    Manual         Ask the client whether these names should be added to the scope.                                     
+
+Vulnerable versions   0 services
+  No CVE matches or end-of-life releases for the versions nmap reported.
+
+Results by host                                                                                     
+                                                                                                    
+  Host           Critical   High   Medium   Low   Info   Manual Check   Observation   Not Assessed  
+ ────────────────────────────────────────────────────────────────────────────────────────────────── 
+  203.0.113.10          1      4        5     4      3              5             1              0  
+                                                                                                    
+Hosts                                                                                                                   
+                                                                                                                        
+  Host           Hostname   TCP open                                           UDP open              UDP open|filtered  
+ ────────────────────────────────────────────────────────────────────────────────────────────────────────────────────── 
+  203.0.113.10              25, 53, 110, 143, 3260, 5005, 5672, 6443, 8080,    53, 123, 500, 11211                   0  
+                            9100, 11211                                                                                 
+                                                                                                                        
+
+Services
+
+Web (2)
+https://203.0.113.10:6443
+http://203.0.113.10:8080
+
+Databases (2)
+203.0.113.10:11211
+203.0.113.10:11211/udp
+
+Mail (3)
+203.0.113.10:25
+203.0.113.10:110
+203.0.113.10:143
+
+DNS (2)
+203.0.113.10:53
+203.0.113.10:53/udp
+
+File sharing (1)
+203.0.113.10:3260
+
+Management interfaces (1)
+203.0.113.10:9100
+
+VPN (1)
+203.0.113.10:500/udp
+
+Other (amqp) (1)
+203.0.113.10:5672
+
+Other (jdwp) (1)
+203.0.113.10:5005
+
+Other (ntp) (1)
+203.0.113.10:123/udp
+

@@ -17,7 +17,7 @@ import re
 
 from evidencegoblin.models import Finding, Result, Target
 from evidencegoblin.render import merge
-from evidencegoblin.rules import Box, Rule, Unsupported, observed_entries
+from evidencegoblin.rules import MANUAL, Box, Rule, Unsupported, observed_entries, observed_text
 
 FIXED_TITLES = {
     "SSLv2 offered": "SSLv2",
@@ -36,9 +36,17 @@ FIXED_TITLES = {
     "Secure renegotiation": "secure_renego",
     "Client-initiated renegotiation": "secure_client_renego",
     "TLS compression (CRIME)": "CRIME_TLS",
+    "Certificate names the host in its common name only": "cert_trust",
+    "Intermediate certificate expiry": "intermediate_cert_expiration",
+    "No DNS CAA record": "DNS_CAArecord",
+    "TLS session ticket lifetime": "TLS_session_ticket",
+    "Redirect to plain HTTP": "insecure_redirect",
+    "Private IP address in a response header": "ipv4_in_header",
+    "F5 BIG-IP cookie reveals an internal address": "cookie_bigip_f5",
 }
 GROUPS = (
-    "Protocols|Ciphers|Forward secrecy|Certificate|Renegotiation|TLS compression|Vulnerabilities"
+    "Protocols|Ciphers|Forward secrecy|Certificate|Renegotiation|TLS compression|Vulnerabilities|"
+    "HTTP response|Other"
 )
 
 # testssl id (exact, or a prefix ending in *), flag, and the regex of its output line.
@@ -62,6 +70,7 @@ CHECKS: list[tuple[str, tuple[str, ...], str]] = [
     ("cipher_order*", ("-P",), r"^\s*Has server cipher order\?"),
     ("FS", ("-f",), r"^\s*(?:FS is offered|No ciphers supporting Forward Secrecy)"),
     ("FS_ECDHE_curves", ("-f",), r"^\s*Elliptic curves offered"),
+    ("FS_KEMs", ("-f",), r"^\s*KEMs offered\s"),
     ("DH_groups", ("-f",), r"^\s*(?:DH group offered|Finite field group)"),
     ("cert_chain_of_trust", ("-S",), r"^\s*Chain of trust\s"),
     ("cert_trust", ("-S",), r"^\s*Trust \(hostname\)"),
@@ -81,6 +90,19 @@ CHECKS: list[tuple[str, tuple[str, ...], str]] = [
     ("certificate_transparency", ("-S",), r"^\s*Certificate Transparency\s"),
     ("certs_list_ordering_problem", ("-S",), r"^\s*Certificates provided\s"),
     ("intermediate_cert_*", ("-S",), r"^\s*Intermediate (?:cert validity|Bad OCSP)"),
+    ("FS_TLS12_sig_algs", ("-f",), r"^\s*TLS 1\.2 sig_algs offered"),
+    ("FS_TLS13_sig_algs", ("-f",), r"^\s*TLS 1\.3 sig_algs offered"),
+    ("cert_keyUsage", ("-S",), r"^\s*Server key usage\s"),
+    ("cert_extKeyUsage", ("-S",), r"^\s*Server extended key usage\s"),
+    ("cert_serialNumberLen", ("-S",), r"^\s*Serial\s"),
+    ("cert_eTLS", ("-S",), r"^\s*ETS/\"eTLS\""),
+    ("cert_mustStapleExtension", ("-S",), r"^\s*OCSP must staple extension\s"),
+    ("DNS_CAArecord", ("-S",), r"^\s*DNS CAA RR\s"),
+    ("TLS_session_ticket", ("-S",), r"^\s*Session Ticket RFC 5077 hint\s"),
+    ("insecure_redirect", ("-h",), r"Redirect to insecure URL"),
+    ("ipv4_in_header", ("-h",), r"^\s*IPv4 address in header\s"),
+    ("cookie_bigip_f5", ("-h",), r"\bF5 cookie\b"),
+    ("HTTP_headerAge", ("-h",), r"^\s*HTTP Age\b"),
     ("secure_renego", ("-R",), r"^\s*Secure Renegotiation \(RFC 5746\)"),
     ("secure_client_renego", ("-R",), r"^\s*Secure Client-Initiated Renegotiation"),
     ("CRIME_TLS", ("-C",), r"^\s*CRIME, TLS"),
@@ -111,6 +133,7 @@ FLAG_TITLES = {
     "-S": "certificate",
     "-R": "renegotiation",
     "-A": "BEAST",
+    "-h": "HTTP response headers",
 }
 SECONDS = {"-E": 150, "-p": 20, "-S": 30, "-s": 40, "-f": 40, "-P": 40, "-A": 40, "-L": 40}
 # A result line that says the problem is not there (any more).
@@ -141,6 +164,7 @@ NAMES = {
     "Server picks the cipher": "cipher_order",
     "Forward secrecy": "FS",
     "ECDHE curves": "FS_ECDHE_curves",
+    "Post-quantum key exchange": "FS_KEMs",
     "DH groups": "DH_groups",
     "Chain of trust": "cert_chain_of_trust",
     "Matches hostname": "cert_trust",
@@ -168,6 +192,21 @@ NAMES = {
     "Downgrade protection (SCSV)": "fallback_SCSV",
     "LOGJAM common primes": "LOGJAM-common_primes",
     "Winshock": "winshock",
+    "TLS 1.2 signature algorithms": "FS_TLS12_sig_algs",
+    "TLS 1.3 signature algorithms": "FS_TLS13_sig_algs",
+    "Key usage": "cert_keyUsage",
+    "Extended key usage": "cert_extKeyUsage",
+    "Serial number length": "cert_serialNumberLen",
+    "eTLS (ETS) visibility information": "cert_eTLS",
+    "OCSP must staple": "cert_mustStapleExtension",
+    "Intermediate expiry": "intermediate_cert_expiration",
+    "Intermediate valid until": "intermediate_cert_notAfter",
+    "DNS CAA record": "DNS_CAArecord",
+    "Session ticket lifetime": "TLS_session_ticket",
+    "Redirect to plain HTTP": "insecure_redirect",
+    "Private IP address in a header": "ipv4_in_header",
+    "F5 BIG-IP cookie": "cookie_bigip_f5",
+    "Age header": "HTTP_headerAge",
 }
 
 
@@ -219,30 +258,56 @@ def _values(finding: Finding, _target: Target) -> dict:
 
 
 CIPHER_LINE = re.compile(r"(?:CRITICAL|HIGH|MEDIUM|LOW|INFO) \(testssl [A-Z]+\) (.+?): ")
+# Attacks ProbeGoblin 0.1.5 lists with the ciphers they need instead of on their own.
+ATTACKS = ("SWEET32", "FREAK", "BEAST", "LUCKY13", "RC4")
 
 
 def cipher_row(name: str) -> str:
-    """The -E row naming this OpenSSL cipher; group 1 is "CBC" in its IANA name, if any."""
-    return rf"^(?=.*\s{re.escape(name)}(?:\s|$))(?:.*?_(CBC)_)?"
+    """The -E row naming this OpenSSL cipher; group 1 is what is weak in its IANA name, if it
+    says so: "anon" up to the end, or "CBC"."""
+    return rf"^(?=.*\s{re.escape(name)}(?:\s|$))(?:.*?_(anon_\S+|CBC(?=_)))?"
 
 
-def _weaker_values(finding: Finding, _target: Target) -> dict:
-    """One item per Observed line: a cipher category (-s line) or a cipher (-E row)."""
-    items, flags = [], []
-    for name in dict.fromkeys(CIPHER_LINE.findall(finding.observed.text)):
+def _weaker_values(finding: Finding, target: Target) -> dict:
+    """One item per Observed line: a cipher category (-s line), an attack that needs these
+    ciphers (its own flag's line) or a cipher (-E row)."""
+    items, names, flags = [], [], []
+    for name in dict.fromkeys(CIPHER_LINE.findall(observed_text(finding))):
         item = id_for_name(name)
-        found = check_for(item) if item.startswith("cipherlist_") else None
-        if found:
+        found = check_for(item) if item.startswith("cipherlist_") or item in ATTACKS else None
+        if item in ATTACKS:
+            items.append(rf"^(?!.*(?:{REFUTED}))((?:{found[1]}).*)$")
+            flags.append(found[0][0])
+        elif found:
             # The category's -s line, only while testssl still says it is offered.
             items.append(rf"^(?=.*(?<!not )\boffered\b)((?:{found[1]}).*)$")
             flags.append("-s")
         else:
             items.append(cipher_row(name))
             flags.append("-E")
+        names.append(name)
     if not items:
         raise Unsupported(Result.FAILED, "no ciphers listed in Observed")
-    order = tuple(f for f in ("-s", "-E") if f in flags)
-    return {"items": items, "flags": order, "seconds": sum(SECONDS.get(f, 40) for f in order)}
+    first = [f for f in ("-s", "-E") if f in flags]
+    order = tuple(dict.fromkeys([*first, *flags]))
+    seconds = sum(SECONDS.get(f, 40) for f in order)
+    ciphers = _beast_values(finding, target)["ciphers"] if "BEAST" in names else {}
+    return {"items": items, "names": names, "flags": order, "seconds": seconds, "ciphers": ciphers}
+
+
+def _sslv3_values(finding: Finding, target: Target) -> dict:
+    """SSLv3 offered, with POODLE when ProbeGoblin lists it there."""
+    values = _values(finding, target)
+    if "POODLE" not in observed_text(finding):
+        return {**values, "items": [values["label"]], "names": ["SSLv3"]}
+    flag, label = check_for("POODLE_SSL")
+    return {
+        **values,
+        "items": [values["label"], rf"^(?!.*(?:{REFUTED}))(?:{label})"],
+        "names": ["SSLv3", "POODLE"],
+        "flags": (*values["flags"], *flag),
+        "seconds": values["seconds"] + 25,
+    }
 
 
 def _wildcard_values(finding: Finding, _target: Target) -> dict:
@@ -265,10 +330,10 @@ BEAST_END = re.compile(r"^\s*(?:VULNERABLE|not vulnerable)|^\s*\S+ \(CVE-|^\s*$"
 
 
 def _beast_values(finding: Finding, target: Target) -> dict:
-    values = _values(finding, target)
+    values = _values(finding, target) if finding.title != "Weaker ciphers offered" else {}
     ciphers: dict[str, list[str]] = {}
     for line in observed_entries(finding):
-        match = BEAST_LIST.match(line)
+        match = BEAST_LIST.match(line.strip())
         if match and match.group(1) in BEAST_PROTOCOLS:
             ciphers[BEAST_PROTOCOLS[match.group(1)]] = match.group(2).split()
     return {**values, "ciphers": ciphers}
@@ -287,6 +352,23 @@ def _beast_ciphers(lines, values) -> str | None:
         for name in wanted.get(protocol, ()) if protocol else ():
             for found in re.finditer(rf"(?<![\w-]){re.escape(name)}(?![\w-])", line.text):
                 line.boxes = merge([*line.boxes, found.span()])
+    return None
+
+
+LISTED = re.compile(r"^\s*(?:KEMs|Elliptic curves|TLS 1\.[23] sig_algs) offered\b")
+
+
+def _listed_rows(lines, _values) -> str | None:
+    """testssl wraps long lists: box the rows under a boxed list too."""
+    inside = False
+    for line in lines:
+        if LISTED.match(line.text):
+            inside = bool(line.boxes)
+        elif inside and re.match(r"^ {20,}\S", line.text):
+            start = len(line.text) - len(line.text.lstrip())
+            line.boxes = [(start, len(line.text.rstrip()))]
+        else:
+            inside = False
     return None
 
 
@@ -315,9 +397,28 @@ RULES = [
     ),
     Rule(
         "TLS",
+        "Certificate revoked",
+        "manual: asking the certificate authority contacts a host that is not in the scan",
+        kind=MANUAL,
+        reason="needs a request to the certificate authority, which is not in the input; run "
+        "testssl -S --phone-out by hand",
+    ),
+    Rule(
+        "TLS",
+        "SSLv3 offered",
+        "testssl -p, and -O when POODLE is listed, per IP; box the SSLv3 and POODLE lines",
+        runner="testssl",
+        tools=("testssl",),
+        http=False,
+        when=lambda f: "POODLE" in observed_text(f),
+        values=_sslv3_values,
+        boxes=(Box("<<item>>", "SSLv3 or POODLE line", raw=True, each="items"),),
+    ),
+    Rule(
+        "TLS",
         "Weaker ciphers offered",
-        "testssl -s and/or -E per IP; box each listed category line, and CBC in each listed "
-        "cipher's IANA name (else its row)",
+        "testssl -s, -E and a flag for each attack listed, per IP; box each category and attack "
+        "line, and CBC in each listed cipher's IANA name (else its row)",
         runner="testssl",
         tools=("testssl",),
         http=False,
@@ -332,6 +433,7 @@ RULES = [
                 line_fallback=True,
             ),
         ),
+        verify=_beast_ciphers,
         keep=CIPHER_KEEP,
         group="tls ciphers <<target>>",
         group_title="weaker ciphers offered",
@@ -394,6 +496,7 @@ RULES = [
                 refute=REFUTED,
             ),
         ),
+        verify=_listed_rows,
         group="tls <<flag>> <<target>>",
         group_title="<<group_title>>",
     ),

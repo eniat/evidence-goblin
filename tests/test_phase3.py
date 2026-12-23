@@ -12,7 +12,15 @@ from evidencegoblin.browser import chromium_path, poc_html
 from evidencegoblin.engine import Executor, cut_body, plan, run, xxd
 from evidencegoblin.models import ParseResult, Result
 from evidencegoblin.render import Line
-from tests.conftest import URL, FakeRunner, fast_settings, http, make_finding, make_target
+from tests.conftest import (
+    URL,
+    FakeRunner,
+    curl_sections,
+    fast_settings,
+    http,
+    make_finding,
+    make_target,
+)
 
 
 def one(tmp_path, finding, target=None, **settings):
@@ -62,7 +70,7 @@ def test_secret_is_boxed_by_prefix_and_length_and_blurred(tmp_path):
     plan_, settings = one(tmp_path, finding)
     body = 'var a="AKIAXXXX";\nvar k="AKIAIOSFODNN7EXAMPLE";\n'
     executor = Executor(settings, FakeRunner({"https://app.example.com/app.js": body}))
-    sections, _, _ = executor.curl_sections(plan_.captures[0])
+    sections, _, _ = curl_sections(executor, plan_.captures[0])
     assert boxed(sections) == ["AKIAIOSFODNN7EXAMPLE"]
     line = sections[0][1][1]
     assert line.text.startswith("2:") and line.blurs == line.boxes
@@ -73,7 +81,7 @@ def test_disclosure_proof_and_status_are_boxed(tmp_path):
     url = "https://app.example.com/.git/HEAD"
     plan_, settings = one(tmp_path, make_finding("DSC-001", "Git repository exposed", url))
     runner = FakeRunner({url: http("200", "content-type: text/plain") + "ref: refs/heads/main\n"})
-    sections, _, _ = Executor(settings, runner).curl_sections(plan_.captures[0])
+    sections, _, _ = curl_sections(Executor(settings, runner), plan_.captures[0])
     assert boxed(sections) == ["HTTP/2 200", "ref: refs/heads/main"]
     assert runner.calls[0][:5] == ["curl", "-s", "-i", "-r", "0-4095"]
 

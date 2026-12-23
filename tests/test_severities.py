@@ -11,7 +11,15 @@ from evidencegoblin.models import ParseResult, Result, Status
 from evidencegoblin.parser import parse_text
 from evidencegoblin.rules import find_rule
 from evidencegoblin.rules import technology as tec
-from tests.conftest import URL, FakeRunner, fast_settings, http, make_finding, make_target
+from tests.conftest import (
+    URL,
+    FakeRunner,
+    curl_sections,
+    fast_settings,
+    http,
+    make_finding,
+    make_target,
+)
 
 TIMING = "Timing headers disclose server processing time"
 TIMING_OBSERVED = (
@@ -42,7 +50,7 @@ def boxed_lines(tmp_path, finding, response):
     target.findings = [finding]
     options = fast_settings(tmp_path)
     work = plan([ParseResult("probegoblin", [target])], options)
-    sections, _, _ = Executor(options, FakeRunner({URL: response})).curl_sections(work.captures[0])
+    sections, _, _ = curl_sections(Executor(options, FakeRunner({URL: response})), work.captures[0])
     output = sections[-1][1]
     return [line.text for line in output if line.boxes], [
         line.text[s:e] for line in output for s, e in line.boxes
@@ -219,10 +227,11 @@ def test_max_hosts_counts_each_title_on_its_own(tmp_path, monkeypatch):
     result = parse_text(text)
     settings = fast_settings(tmp_path, max_hosts=2, only=["SMB-001", "SMB-007"])
     work = plan([result], settings)
-    assert [c.target.host for c in work.captures] == ["192.0.2.5", "192.0.2.6"]
+    # .9 has a signing problem that .6 does not
+    assert [c.target.host for c in work.captures] == ["192.0.2.5", "192.0.2.9"]
     skipped = [o for o in work.outcomes if o.result == Result.SKIPPED]
-    assert len(skipped) == 1 and skipped[0].finding.finding_id == "SMB-007"
+    assert len(skipped) == 1 and skipped[0].finding.finding_id == "SMB-001"
     settings = fast_settings(tmp_path, max_hosts=1, only=["TLS-001", "TLS-002"])
     work = plan([parse_text(PORT_SAMPLE.read_text(encoding="utf-8"))], settings)
-    by_title = sorted(c.findings[0].title for c in work.captures)
+    by_title = sorted(f.title for c in work.captures for f in c.shown)
     assert by_title == ["Legacy SSL or TLS protocols offered", "Weak TLS cipher suites offered"]

@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import base64
 import hashlib
+import json
 import os
 import re
 from collections.abc import Callable
@@ -13,6 +14,7 @@ from urllib.parse import urljoin, urlsplit
 
 import mmh3
 
+from evidencegoblin import config
 from evidencegoblin.browser import Browser, BrowserFailed
 from evidencegoblin.capture import (
     CERT_ERRORS,
@@ -25,6 +27,7 @@ from evidencegoblin.capture import (
     testssl_argv,
 )
 from evidencegoblin.config import Settings
+from evidencegoblin.coverage import limit
 from evidencegoblin.models import (
     EVIDENCED,
     SEVERITIES,
@@ -52,6 +55,15 @@ STATUS_LINE = re.compile(r"^HTTP/\S+ (\d{3})")
 ANSI = re.compile(r"\x1b\[[0-9;]*[A-Za-z]")
 AUTH_PLACEHOLDER = re.compile(r"-H '([^:']+): <(?:cookie|value)>'")
 SECONDS_PER_REQUEST = 1.5
+MAX_SECTIONS = 6  # commands drawn in one image; more go into a second one
+# Long output is trimmed harder when an image holds several commands.
+COMPACT = {"trim_after": 16, "trim_head": 3, "trim_context": 1}
+NMAP_KEEP = re.compile(r"^(?:PORT\s+STATE\s|\d+/(?:tcp|udp)\s)")
+CLOSED = re.compile(r"^(\d+/(?:tcp|udp))\s+(closed|filtered)\s", re.M)
+# nmap asks for a service it did not know to be sent in, with the raw answer: nothing to report
+FINGERPRINT = re.compile(
+    r"^(?:\d+ services? unrecognized despite|SF[-:]|=+NEXT SERVICE|\| fingerprint-strings:)"
+)
 Sections = list[tuple[Line, list[Line]]]
 
 
@@ -63,6 +75,15 @@ class NotFound(CaptureFailed):
     """A required box matched nothing, or an absent pattern matched."""
 
 
+def why_not(exc: Exception) -> str:
+    text = str(exc)
+    if isinstance(exc, OSError):
+        return f"could not write the image: {text}"
+    if isinstance(exc, NotFound) and not re.search(r"\bnow\b|no longer|only ", text):
+        return f"no longer there: {text}"
+    return text
+
+
 @dataclass
 class Capture:
     rule: Rule
@@ -71,22 +92,46 @@ class Capture:
     values: dict
     finding_values: dict[int, dict] = field(default_factory=dict)  # id(finding) -> values
     path: Path = Path()
-    part: str = ""  # one of several images for one finding, such as one library or URL
+    part: str = ""  # one of several commands for one finding, such as one library or URL
+    more: list[Capture] = field(default_factory=list)  # drawn in the same image
+    guests: list[Capture] = field(default_factory=list)  # shown by this command's output too
+
+    @property
+    def units(self) -> list[Capture]:
+        return [self, *self.more]
+
+    @property
+    def shown(self) -> list[Finding]:
+        """Every finding this image is about, without the guests."""
+        found = {id(f): f for unit in self.units for f in unit.findings}
+        return list(found.values())
+
+    @property
+    def all_findings(self) -> list[Finding]:
+        guests = [f for unit in self.units for guest in unit.guests for f in guest.findings]
+        return [*self.shown, *guests]
+
+    @property
+    def runs(self) -> list[Capture]:
+        """One unit per command that is really run."""
+        return [units[0] for units in shared_commands(self.units)]
 
     @property
     def id_label(self) -> str:
-        first, last = self.findings[0].finding_id, self.findings[-1].finding_id
-        if first == last:
-            return first
-        return f"{first}-{last.rsplit('-', 1)[-1]}" if first[:-3] == last[:-3] else first
+        return label_for(self.shown)
 
     @property
     def title(self) -> str:
-        if len(self.findings) > 1 and self.rule.group_title:
-            return fill(self.rule.group_title, self.values)
-        if self.part:
-            return f"{self.findings[0].title}: {self.part}"
-        return self.findings[0].title
+        return self.title_for(self.shown)
+
+    def title_for(self, findings: list[Finding]) -> str:
+        if len({f.title for f in findings}) > 1:
+            if self.rule.group_title and not self.more:
+                return fill(self.rule.group_title, self.values)
+            return CLUMP_TITLES.get(findings[0].prefix, findings[0].title)
+        if self.part not in ("", "/") and not self.more:
+            return f"{findings[0].title}: {config.hide_tokens(self.part)}"
+        return findings[0].title
 
     @property
     def ips(self) -> list[str | None]:
@@ -126,11 +171,36 @@ class Capture:
         return [self.path]
 
 
+ONE_PER_URL = {"COR"}  # several probes of one URL are one image, a section each
+CLUMP_TITLES = {
+    "COR": "CORS",
+    "HDR": "security headers",
+    "COO": "cookies",
+    "TEC": "technology headers",
+    "CCH": "caching headers",
+    "LEK": "names in client code",
+    "RED": "plain HTTP",
+    "TLS": "TLS configuration",
+    "SMB": "SMB configuration",
+    "MAIL": "mail server commands",
+}
+
+
+def label_for(findings: list[Finding]) -> str:
+    """'HDR-001', or 'HDR-001-004' for the findings of one image."""
+    ids = [f.finding_id for f in findings if f.prefix == findings[0].prefix]
+    first, last = min(ids), max(ids)
+    return first if first == last else f"{first}-{last.rsplit('-', 1)[-1]}"
+
+
 @dataclass
 class Produced:
     files: list[Path]
     note: str = ""
     missing: dict[int, str] = field(default_factory=dict)  # id(finding) -> reason
+    notes: dict[int, list[str]] = field(default_factory=dict)  # id(finding) -> its own notes
+    lost: list[tuple[Finding, str]] = field(default_factory=list)  # parts that did not show
+    own: dict[int, Path] = field(default_factory=dict)  # a guest's own image, when it needed one
 
 
 @dataclass
@@ -138,6 +208,7 @@ class Plan:
     captures: list[Capture] = field(default_factory=list)
     outcomes: list[Outcome] = field(default_factory=list)
     ignored: int = 0  # OK, NOT ASSESSED and filtered out
+    notes: list[str] = field(default_factory=list)
 
     @property
     def targets(self) -> list[Target]:
@@ -148,14 +219,18 @@ class Plan:
         return seen
 
     def estimate(self, settings: Settings) -> float:
-        requests = sum(c.requests for c in self.captures if c.rule.runner != "exec")
+        requests = sum(c.requests for c in self.runs if c.rule.runner != "exec")
         tools = sum(c.seconds + settings.request_gap * len(c.ips) for c in self.tls)
         tools += sum(c.seconds + settings.request_gap for c in self.tools)
         return requests * (settings.request_gap + SECONDS_PER_REQUEST) + tools
 
     @property
+    def runs(self) -> list[Capture]:
+        return [unit for c in self.captures for unit in c.runs]
+
+    @property
     def tools(self) -> list[Capture]:
-        return [c for c in self.captures if c.rule.runner == "exec"]
+        return [c for c in self.runs if c.rule.runner == "exec"]
 
     @property
     def tls(self) -> list[Capture]:
@@ -226,40 +301,155 @@ def slug(text: str) -> str:
 def plan(parsed: list[ParseResult], settings: Settings) -> Plan:
     result = Plan()
     groups: dict[tuple, Capture] = {}
-    hosts: dict[tuple[str, str], int] = {}  # (prefix, title): IDs are numbered per report
+    wanted: list[tuple[Finding, Target]] = []
     for parse in parsed:
         for target in parse.targets:
             if target.skipped_reason:
                 continue
             for finding in target.findings:
-                if not selected(finding, target, settings):
+                if selected(finding, target, settings):
+                    wanted.append((finding, target))
+                else:
                     result.ignored += 1
-                    continue
-                if finding.tool == "portgoblin" and settings.max_hosts is not None:
-                    key = (finding.prefix, finding.title)
-                    hosts[key] = hosts.get(key, 0) + 1
-                    if hosts[key] > settings.max_hosts:
-                        reason = f"over --max-hosts {settings.max_hosts}"
-                        result.outcomes.append(Outcome(finding, target, Result.SKIPPED, reason))
-                        continue
-                result.outcomes += _plan_one(finding, target, settings, groups)
-    result.captures = list(groups.values())
+    left_out: dict[int, str] = {}
+    if settings.max_hosts is not None:
+        ports = [(f, t) for f, t in wanted if f.tool == "portgoblin" and _captured(f)]
+        limited = limit(ports, settings.max_hosts)
+        left_out, result.notes = limited.left_out, limited.notes
+    for finding, target in wanted:
+        if id(finding) not in left_out:
+            result.outcomes += _plan_one(finding, target, settings, groups)
+    open_ports = {_place(c) for c in groups.values() if c.findings[0].tool == "portgoblin"}
+    for finding, target in wanted:
+        if id(finding) not in left_out:
+            continue
+        parts = urlsplit(finding.url)
+        shown = (id(target), str(parts.port), parts.scheme) in open_ports
+        if shown and find_rule(finding)[0].port_only:  # another image shows this port anyway
+            result.outcomes += _plan_one(finding, target, settings, groups)
+            continue
+        reason = left_out[id(finding)]
+        result.outcomes.append(Outcome(finding, target, Result.SKIPPED, reason))
+    result.captures = clump(list(groups.values()))
     used: set[Path] = set()
     for capture in result.captures:
-        folder = settings.out_dir / re.sub(r"[^A-Za-z0-9._-]", "_", capture.target.host)
-        stem = f"{capture.id_label}_{slug(capture.findings[0].title)}"
-        if len(capture.findings) > 1 and capture.rule.group_title:
-            stem = f"{capture.id_label}_{slug(capture.title)}"
-        if capture.part:
-            stem += f"_{slug(capture.part)[:40].rstrip('-')}"
-        path = folder / f"{stem}.png"
-        number = 2
-        while path in used:
-            path = folder / f"{stem}-{number}.png"
-            number += 1
-        used.add(path)
-        capture.path = path
+        capture.path = _name(capture, settings, used)
+        for unit in capture.units:
+            for guest in unit.guests:  # only written when the image it is in cannot be made
+                guest.path = _name(guest, settings, used)
     return result
+
+
+def _captured(finding: Finding) -> bool:
+    found = find_rule(finding)
+    return found is not None and found[0].kind not in (MANUAL, SKIP)
+
+
+def _name(capture: Capture, settings: Settings, used: set[Path]) -> Path:
+    folder = settings.out_dir / re.sub(r"[^A-Za-z0-9._-]", "_", capture.target.host)
+    title = capture.title if len(capture.shown) > 1 else capture.shown[0].title
+    stem = f"{capture.id_label}_{slug(title)}"
+    if capture.part not in ("", "/") and not capture.more:
+        stem += f"_{slug(config.hide_tokens(capture.part))[:40].rstrip('-')}"
+    path = folder / f"{stem}.png"
+    number = 2
+    while path in used:
+        path = folder / f"{stem}-{number}.png"
+        number += 1
+    used.add(path)
+    return path
+
+
+# Clumping: one image for what belongs together instead of one per finding, URL or port.
+
+
+def command_key(capture: Capture) -> tuple:
+    """What a capture runs: captures with the same key share one run."""
+    rule, values = capture.rule, capture.values
+    if rule.runner in ("testssl", "browser"):
+        return (id(capture),)
+    if "argv" in values:
+        return ("exec", *values["argv"])
+    command = tuple(fill(part, values) for part in rule.command)
+    if rule.runner == "exec":
+        return ("exec", *command, values.get("script_args"))
+    urls = tuple(values[rule.urls]) if rule.urls else (fill(rule.url, values),)
+    grep = fill(rule.grep, values) if rule.grep else ""
+    return ("curl", *command, urls, rule.follow, grep, rule.grep_ignore_case, rule.pipe)
+
+
+def shared_commands(units: list[Capture]) -> list[list[Capture]]:
+    found: dict[tuple, list[Capture]] = {}
+    for unit in units:
+        found.setdefault(command_key(unit), []).append(unit)
+    return list(found.values())
+
+
+def _place(capture: Capture) -> tuple:
+    """The host, port and protocol an nmap capture shows as open."""
+    scheme = capture.findings[0].url.split("://", 1)[0]
+    return id(capture.target), str(capture.values.get("port")), scheme
+
+
+def clump(captures: list[Capture]) -> list[Capture]:
+    """One image for: every part of one finding (JavaScript libraries, URLs); findings of one
+    module that the same command shows; and one title on several URLs or ports of a target. A
+    finding that only needs its port shown open goes into another image of that port."""
+    clumps: list[list[Capture]] = []
+    where: dict[tuple, int] = {}  # what joins captures -> index in clumps
+    plain = [c for c in captures if c.rule.port_only]
+    for capture in captures:
+        if capture.rule.runner in ("testssl", "browser"):
+            clumps.append([capture])
+            continue
+        if capture.rule.port_only:
+            continue
+        first = capture.findings[0]
+        keys = [
+            ("finding", id(first)),
+            ("command", id(capture.target), first.prefix, command_key(capture)),
+            ("title", id(capture.target), first.prefix, first.title, id(capture.rule)),
+        ]
+        if capture.part:
+            keys = keys[:2]
+        elif first.prefix in ONE_PER_URL:
+            keys.append(("url", id(capture.target), first.prefix, first.url))
+        joined = sorted({where[key] for key in keys if key in where})
+        home = joined[0] if joined else len(clumps)
+        if not joined:
+            clumps.append([])
+        for index in joined[1:]:
+            clumps[home] += clumps[index]
+            clumps[index] = []
+            where = {key: home if at == index else at for key, at in where.items()}
+        clumps[home].append(capture)
+        where |= dict.fromkeys(keys, home)
+    ports: dict[tuple, Capture] = {}
+    for capture in captures:
+        if capture.rule.shows_port:
+            ports.setdefault(_place(capture), capture)
+    order = {prefix: at for at, prefix in enumerate(("VER", "EOL", "CLEAR", "EXPOSE"))}
+    titles: dict[tuple, list[Capture]] = {}
+    for capture in sorted(plain, key=lambda c: order.get(c.findings[0].prefix, 9)):
+        host = ports.setdefault(_place(capture), capture)
+        if host is not capture:
+            host.guests.append(capture)
+            continue
+        first = capture.findings[0]
+        key = (id(capture.target), first.prefix, first.title)
+        if key not in titles:
+            titles[key] = []
+            clumps.append(titles[key])
+        titles[key].append(capture)
+    out: list[Capture] = []
+    for members in clumps:
+        runs = shared_commands(members)
+        for start in range(0, len(runs), MAX_SECTIONS):
+            first, *rest = [c for units in runs[start : start + MAX_SECTIONS] for c in units]
+            first.more = rest
+            out.append(first)
+    position = {id(c): at for at, c in enumerate(captures)}
+    return sorted(out, key=lambda c: position[id(c)])
 
 
 def _plan_one(
@@ -387,6 +577,61 @@ def xxd(data: bytes) -> list[str]:
     return lines
 
 
+HIDDEN = "xxxxxxxx"  # drawn blurred in place of a value, so no value reaches the image
+
+
+def blurred_json(data: bytes, fields: set[str]) -> list[Line]:
+    """What python3 -m json.tool prints, with every value replaced before it is drawn. A key
+    that ProbeGoblin did not list as a field can be data itself (a map by email address), so it
+    is hidden too."""
+    try:
+        document = json.loads(data)
+    except (ValueError, RecursionError):
+        raise CaptureFailed(
+            "the response is not JSON now, so its values cannot be blurred for certain"
+        ) from None
+    lines: list[Line] = []
+
+    def add(text: str, hidden: list[tuple[int, int]]) -> None:
+        lines.append(Line(text, blurs=hidden))
+
+    def walk(value, indent: int, key: str | None, last: bool) -> None:
+        text, hidden = " " * indent, []
+        if key is not None:
+            name = key if key in fields else HIDDEN
+            if name == HIDDEN:
+                hidden.append((indent + 1, indent + 1 + len(HIDDEN)))
+            text += f'"{name}": '
+        comma = "" if last else ","
+        if isinstance(value, dict | list) and value:
+            opening, closing = "{}" if isinstance(value, dict) else "[]"
+            add(text + opening, hidden)
+            items = list(value.items()) if isinstance(value, dict) else [(None, v) for v in value]
+            for at, (inner, item) in enumerate(items):
+                walk(item, indent + 4, inner, at == len(items) - 1)
+            add(" " * indent + closing + comma, [])
+        else:
+            hidden.append((len(text), len(text) + len(HIDDEN)))
+            add(text + HIDDEN + comma, hidden)
+
+    walk(document, 0, None, True)
+    return lines
+
+
+def cut_fingerprints(lines: list[str]) -> list[str]:
+    """nmap's output without the raw answers of services it did not recognise."""
+    out: list[str] = []
+    strings = False  # inside fingerprint-strings, until the next script or the end of the table
+    for text in lines:
+        if strings and re.match(r"\|(?:_ ?\s{2,}|\s{2,})", text):
+            strings = not text.startswith("|_")
+            continue
+        strings = text.startswith("| fingerprint-strings:")
+        if not FINGERPRINT.match(text):
+            out.append(text)
+    return out
+
+
 def cut_body(output: list[Line], keep: int) -> list[Line]:
     """Headers, the first `keep` body lines, then only boxed body lines (gaps shown)."""
     blank = next((i for i, line in enumerate(output) if not line.text.strip()), None)
@@ -442,27 +687,175 @@ class Executor:
             return self.run_testssl(capture)
         if capture.rule.runner == "browser":
             return self.run_browser(capture)
-        if capture.rule.runner == "exec":
-            return self.run_exec(capture)
+        return self.run_units(capture)
+
+    def run_units(self, capture: Capture) -> Produced:
+        """curl and nmap captures: each command once, each finding judged on its own. Whatever
+        no longer shows is left out of the image and reported with its reason."""
+        produced = Produced([])
+        drawn: Sections = []
+        shown: list[Finding] = []
+        failed: dict[int, str] = {}
+        kept: list[Capture] = []
+        for units in shared_commands(capture.units):
+            sections, good = self._run_shared(units, produced, failed)
+            for unit in units:
+                self._run_guests(unit, sections if unit in good else None, produced, failed)
+            for unit in good:
+                # a part proves its finding even when an earlier part of it failed
+                proven = [f for f in unit.findings if unit.part or id(f) not in failed]
+                shown += [f for f in proven if f not in shown]
+            kept += good
+            if good:
+                if units[0].part and len(capture.units) > 1:
+                    heading = ", ".join(dict.fromkeys(unit.part for unit in good))
+                    sections[0][0].heading = config.hide_tokens(f"# {heading}")
+                drawn += sections
+        shown_ids = {id(f) for f in shown}
+        for unit in capture.units:
+            for finding in unit.findings:
+                if id(finding) in shown_ids:
+                    continue
+                produced.missing[id(finding)] = failed.get(id(finding), "not in the output")
+        produced.lost = [(f, why) for f, why in produced.lost if id(f) in shown_ids]
+        for finding in shown:
+            parts = [unit.part for unit in kept if unit.part and finding in unit.findings]
+            if parts:
+                produced.notes.setdefault(id(finding), []).insert(0, ", ".join(parts))
+        if not drawn:
+            return produced
+        settings = replace(self.settings, **COMPACT) if len(drawn) > 2 else self.settings
+        title = f"{label_for(shown)}  {capture.title_for(shown)}"
+        produced.files = [render(title, drawn, capture.path, settings)]
+        return produced
+
+    def _run_shared(
+        self, units: list[Capture], produced: Produced, failed: dict[int, str]
+    ) -> tuple[Sections, list[Capture]]:
+        """One command, and the units whose proof is in its output."""
+        good: list[Capture] = []
         try:
-            sections, missing, _ = self.curl_sections(capture)
-        except NotFound:
-            if capture.rule.fallback is None:
-                raise
-            capture = replace(capture, rule=capture.rule.fallback)
-            sections, missing, _ = self.curl_sections(capture)
-        title = f"{capture.id_label}  {capture.title}"
-        note = fill(capture.rule.note, capture.values) if capture.rule.note else ""
-        return Produced([render(title, sections, capture.path, self.settings)], note, missing)
+            sections = self.fetch(units[0], units)
+        except CaptureFailed as exc:
+            for unit in units:
+                self._fail(unit, exc, produced, failed)
+            return [], good
+        captions: list[str] = []
+        extra: Sections = []  # from fallback commands
+        direct = False
+        for unit in units:
+            use = unit
+            try:
+                missing = self._judge(unit, sections)
+                direct = True
+                captions += [c for c in unit.values.get("captions", []) if c not in captions]
+            except CaptureFailed as exc:
+                if not isinstance(exc, NotFound) or unit.rule.fallback is None:
+                    self._fail(unit, exc, produced, failed)
+                    continue
+                use = replace(unit, rule=unit.rule.fallback)
+                try:
+                    second = self.fetch(use, [use])
+                    missing = self._judge(use, second)
+                except CaptureFailed as again:
+                    self._fail(unit, again, produced, failed)
+                    continue
+                extra += second
+            failed.update(missing)
+            good.append(unit)
+            self._notes(use, produced)
+        if not direct:
+            return extra, good
+        self.finish(sections, captions, units)
+        return [*sections, *extra], good
+
+    @staticmethod
+    def finish(sections: Sections, captions: list[str], units: list[Capture]) -> None:
+        for text in captions:
+            sections[-1][1].append(Line(f"# {text}", kind="caption"))
+        limits = [u.rule.body_lines for u in units if u.rule.body_lines is not None]
+        if limits:
+            head, output = sections[-1]
+            sections[-1] = (head, cut_body(output, max(limits)))
+
+    def _judge(self, unit: Capture, sections: Sections) -> dict[int, str]:
+        """check(), with the boxes put back as they were when the proof is not there."""
+        lines = [line for head, output in sections for line in (head, *output)]
+        before = [(line, list(line.boxes), list(line.blurs)) for line in lines]
+        try:
+            return self.check(unit, sections)[0]
+        except CaptureFailed:
+            for line, boxes, blurs in before:
+                line.boxes, line.blurs = boxes, blurs
+            raise
+
+    def _notes(self, unit: Capture, produced: Produced) -> None:
+        notes = [fill(unit.rule.note, unit.values)] if unit.rule.note else []
+        gone = unit.values.get("gone") or []
+        if gone:
+            notes.append(f"no longer there: {', '.join(gone)}")
+        for finding in unit.findings:
+            for text in filter(None, notes):
+                own = produced.notes.setdefault(id(finding), [])
+                own.append(f"{unit.part}: {text}" if unit.part else text)
+
+    def _fail(self, unit: Capture, exc: Exception, produced: Produced, failed: dict) -> None:
+        reason = why_not(exc)
+        for finding in unit.findings:
+            if unit.part:
+                produced.lost.append((finding, f"{unit.part}: {reason}"))
+                before = failed.get(id(finding))
+                reason_all = f"{unit.part}: {reason}"
+                failed[id(finding)] = f"{before}; {reason_all}" if before else reason_all
+            else:
+                failed[id(finding)] = reason
+
+    def _run_guests(
+        self, unit: Capture, sections: Sections | None, produced: Produced, failed: dict
+    ) -> None:
+        """Findings that only need this port shown open: boxed in the same output, or in an
+        image of their own when that output could not be used."""
+        for guest in unit.guests:
+            if sections is not None:
+                try:
+                    self._judge(guest, sections)
+                    for finding in guest.findings:
+                        note = f"shown in the {label_for(unit.findings)} image"
+                        produced.notes.setdefault(id(finding), []).append(note)
+                    continue
+                except CaptureFailed:
+                    pass
+            alone = self.run_units(replace(guest, guests=[], more=[]))
+            produced.missing.update(alone.missing)
+            for key, notes in alone.notes.items():
+                produced.notes.setdefault(key, []).extend(notes)
+            for finding in guest.findings:
+                if alone.files:
+                    produced.own[id(finding)] = alone.files[0]
+
+    def fetch(self, unit: Capture, units: list[Capture]) -> Sections:
+        """Run the units' one command and return its output, blurred for all of them."""
+        sections = self.exec_output(unit) if unit.rule.runner == "exec" else self.curl_output(unit)
+        for other in [*units, *(g for u in units for g in u.guests)]:
+            if other is unit:
+                continue
+            extra = self._blur(other)
+            for head, output in sections:
+                for line in (head, *output):
+                    line.blurs = merge([*line.blurs, *blur_spans(line.text, extra)])
+        return sections
 
     # curl
 
     def _request(self, capture: Capture, options: list[str], url: str) -> CommandResult:
         limit = capture.rule.max_bytes or self.settings.max_page
-        argv = curl_argv(options, url, capture.target, self.settings)
+        settings = self.settings
+        if capture.rule.no_auth:
+            settings = replace(settings, cookie=None, headers={})
+        argv = curl_argv(options, url, capture.target, settings)
         result = self.runner.curl(argv, limit)
         if result.returncode in CERT_ERRORS and not result.timed_out:
-            argv = curl_argv(options, url, capture.target, self.settings, insecure=True)
+            argv = curl_argv(options, url, capture.target, settings, insecure=True)
             result = self.runner.curl(argv, limit)
         failure = result.failure()
         if failure:
@@ -494,8 +887,9 @@ class Executor:
             results.append(self._request(capture, options, url))
         return results
 
-    def _blur(self, capture: Capture) -> list[re.Pattern]:
-        extra = [re.compile(p) for p in capture.rule.blur]
+    def _blur(self, capture: Capture, output: bool = True) -> list[re.Pattern]:
+        """Blur patterns; a rule's own are for what the tool printed, not for the command."""
+        extra = [re.compile(p) for p in capture.rule.blur] if output else []
         extra += [re.compile(p) for p in capture.values.get("blur", [])]  # secrets from Observed
         extra += [re.compile(f"({re.escape(v)})") for v in self.settings.headers.values() if v]
         return extra
@@ -508,7 +902,7 @@ class Executor:
             for text in lines
         ]
 
-    def curl_sections(self, capture: Capture) -> tuple[Sections, dict[int, str], list[str]]:
+    def curl_output(self, capture: Capture) -> Sections:
         rule, values = capture.rule, capture.values
         sections: Sections = []
         for result in self.responses(capture):
@@ -533,6 +927,15 @@ class Executor:
                     raise CaptureFailed(f"file cut at {size} bytes, so its SHA-1 cannot be checked")
                 lines = [f"{hashlib.sha1(result.stdout, usedforsecurity=False).hexdigest()}  -"]
                 command += " | sha1sum"
+            elif rule.pipe == "json":
+                if result.truncated:
+                    size = len(result.stdout)
+                    raise CaptureFailed(f"cut at {size} bytes, so its values cannot be blurred")
+                rows = blurred_json(result.stdout, set(values["fields"]))
+                command += " | python3 -m json.tool"
+                blurs = blur_spans(command, self._blur(capture, output=False))
+                sections.append((Line(command, merge(boxes), blurs, kind="command"), rows))
+                continue
             elif rule.pipe == "xxd":
                 lines = xxd(result.stdout[:XXD_BYTES])
                 command += f" | xxd -l {XXD_BYTES}"
@@ -541,19 +944,13 @@ class Executor:
             output = self._output(capture, lines)
             if result.truncated:
                 output.append(Line(f"# output cut at {len(result.stdout)} bytes", kind="caption"))
-            blurs = blur_spans(command, self._blur(capture))
+            blurs = blur_spans(command, self._blur(capture, output=False))
             sections.append((Line(command, merge(boxes), blurs, kind="command"), output))
-        missing, signature = self.check(capture, sections)
-        for text in values.get("captions", []):
-            sections[-1][1].append(Line(f"# {text}", kind="caption"))
-        if rule.body_lines is not None:
-            head, output = sections[-1]
-            sections[-1] = (head, cut_body(output, rule.body_lines))
-        return sections, missing, signature
+        return sections
 
     # nmap, netexec, smbclient
 
-    def run_exec(self, capture: Capture) -> Produced:
+    def exec_output(self, capture: Capture) -> Sections:
         rule, values = capture.rule, capture.values
         argv = list(values["argv"]) if "argv" in values else [fill(p, values) for p in rule.command]
         if argv[0] == "nmap":
@@ -567,19 +964,25 @@ class Executor:
         if failure:
             raise CaptureFailed(failure)
         text = ANSI.sub("", result.text)
+        shut = CLOSED.search(text) if argv[0] == "nmap" else None
+        if shut:
+            raise CaptureFailed(f"no longer there: port {shut.group(1)} is {shut.group(2)} now")
         if rule.merge_stderr:
             text += "\n" + ANSI.sub("", result.stderr)
         command, spans = display(argv)
         boxes = [spans[i] for i, part in enumerate(argv) if values["host"] in part]
         if rule.merge_stderr:
             command += " 2>&1"
-        output = self._output(capture, _split(text))
+        lines = _split(text)
+        if argv[0] == "nmap":
+            lines = cut_fingerprints(lines)
+        output = self._output(capture, lines)
         if not output:
             raise CaptureFailed(f"{argv[0]} printed nothing")
-        sections = [(Line(command, merge(boxes), kind="command"), output)]
-        missing, _ = self.check(capture, sections)
-        title = f"{capture.id_label}  {capture.title}"
-        return Produced([render(title, sections, capture.path, self.settings)], "", missing)
+        if argv[0] == "nmap":
+            for line in output:
+                line.keep = line.keep or bool(NMAP_KEEP.match(line.text))
+        return [(Line(command, merge(boxes), kind="command"), output)]
 
     # browser
 
@@ -590,8 +993,7 @@ class Executor:
         self.runner.pacer.wait()
         try:
             if capture.rule.browser == "clickjack":
-                path = self.browser.clickjack(capture.target, url, capture.path)
-                return Produced([path], f"PoC page saved as {path.stem}_poc.html")
+                return self._clickjack(capture)
             messages = self.browser.console(capture.target, url)
         except BrowserFailed as exc:
             raise CaptureFailed(str(exc)) from exc
@@ -608,6 +1010,25 @@ class Executor:
         missing, _ = self.check(capture, sections)
         title = f"{capture.id_label}  {capture.title}"
         return Produced([render(title, sections, capture.path, self.settings)], "", missing)
+
+    def _clickjack(self, capture: Capture) -> Produced:
+        """The first page that is framed: --login, a login page from the file, the finding's."""
+        target, listed = capture.target, capture.values["pages"]
+        given = [urljoin(target.url, login) for login in self.settings.login]
+        tried = []
+        for url in dict.fromkeys([*given, *listed]):
+            if not in_scope(url, target):
+                tried.append(f"{url}: not a host in the input")
+                continue
+            try:
+                # a login page that answers 404 is not one; the finding's own page is as it was
+                path = self.browser.clickjack(target, url, capture.path, url != listed[-1])
+            except BrowserFailed as exc:
+                tried.append(f"{url}: {exc}")
+                continue
+            note = f"framed {url}, PoC page saved as {path.stem}_poc.html"
+            return Produced([path], "; ".join([note, *(f"not used: {t}" for t in tried)]))
+        raise CaptureFailed("; ".join(tried))
 
     # testssl
 
@@ -634,6 +1055,9 @@ class Executor:
             except NotFound as exc:
                 problems.append(f"{ip or capture.target.host}: {exc}")
                 continue
+            if gone := capture.values.get("gone"):
+                where = f"{ip}: " if len(capture.ips) > 1 else ""
+                problems.append(f"{where}no longer there: {', '.join(gone)}")
             good.append((ip, sections, missing, signature))
         if not good:
             raise CaptureFailed("; ".join(problems))
@@ -678,6 +1102,7 @@ class Executor:
             if any(regex.search(line.text) for line in (every if rule.absent_all else last_lines)):
                 raise NotFound(fill(label, values))
         missing: dict[int, str] = {}
+        values["gone"] = []  # listed problems the output no longer has
         for box in rule.boxes:
             lines = last_lines if box.scope == "last" else every
             if box.per_finding:
@@ -700,11 +1125,14 @@ class Executor:
                 continue
             items = values.get(box.each, []) if box.each else [None]
             matched = False
+            names = dict(zip(items, values.get("names", []), strict=False)) if box.each else {}
             for item in items:
                 local = {**values, "item": item} if item is not None else values
                 regex = re.compile(fill(box.pattern, local, escape=not box.raw))
                 hits = [_mark(line, regex, box, long_line) for line in lines]
                 matched = matched or any(hits)
+                if not any(hits) and item in names:
+                    values["gone"].append(names[item])
             if box.required and not matched:
                 raise NotFound(f"not in the response: {fill(box.label, values)}")
         if rule.verify:
@@ -748,39 +1176,39 @@ def _run_all(
             progress(capture)
         try:
             produced = executor.run(capture)
-        except CaptureFailed as exc:
-            reason = f"{capture.part}: {exc}" if capture.part else str(exc)
+        except (CaptureFailed, OSError) as exc:
+            # OSError: font missing or image not writable
+            reason = why_not(exc)
             outcomes += [
-                Outcome(f, capture.target, Result.FAILED, reason) for f in capture.findings
-            ]
-            continue
-        except OSError as exc:  # font missing or image not writable
-            reason = f"could not write the image: {exc}"
-            outcomes += [
-                Outcome(f, capture.target, Result.FAILED, reason) for f in capture.findings
+                Outcome(f, capture.target, Result.FAILED, reason) for f in capture.all_findings
             ]
             continue
         except KeyboardInterrupt:
             interrupted = True
             for rest in plan_.captures[index:]:
                 outcomes += [
-                    Outcome(f, rest.target, Result.SKIPPED, "interrupted") for f in rest.findings
+                    Outcome(f, rest.target, Result.SKIPPED, "interrupted")
+                    for f in rest.all_findings
                 ]
             break
-        for finding in capture.findings:
-            if id(finding) in produced.missing:
-                reason = produced.missing[id(finding)]
-                reason = f"{capture.part}: {reason}" if capture.part else reason
+        for finding in capture.all_findings:
+            key = id(finding)
+            if key in produced.missing:
+                reason = produced.missing[key]
                 outcomes.append(Outcome(finding, capture.target, Result.FAILED, reason))
-            else:
-                outcomes.append(
-                    Outcome(
-                        finding,
-                        capture.target,
-                        Result.CAPTURED,
-                        "; ".join(filter(None, [capture.part, produced.note])),
-                        produced.files[0],
-                        produced.files[1:],
-                    )
+                continue
+            files = [produced.own[key]] if key in produced.own else produced.files
+            notes = [produced.note, *produced.notes.get(key, [])]
+            outcomes.append(
+                Outcome(
+                    finding,
+                    capture.target,
+                    Result.CAPTURED,
+                    "; ".join(filter(None, notes)),
+                    files[0],
+                    files[1:],
                 )
+            )
+        for finding, reason in produced.lost:
+            outcomes.append(Outcome(finding, capture.target, Result.FAILED, reason))
     return outcomes, interrupted

@@ -9,7 +9,7 @@ from __future__ import annotations
 import re
 
 from evidencegoblin.models import Finding, Target
-from evidencegoblin.rules import BODY, Box, Rule
+from evidencegoblin.rules import BODY, SKIP, Box, Rule
 
 STATUS = Box(r"^HTTP/\S+ \d{3}", "status line")
 LOGIN = re.compile(r"(?i)type=[\"']?password\b|<title>")
@@ -48,18 +48,51 @@ PROOF = {
     ),
     "ELMAH error log exposed": r"Error Log for",
     "ASP.NET trace viewer exposed": r"Application Trace",
+    "Prometheus metrics exposed": r"^# (?:HELP|TYPE) [a-zA-Z_:][\w:]* \S",
+    "Mercurial repository exposed": (
+        r"^\s*(?:revlogv[12]|store|fncache|dotencode|generaldelta|sparserevlog|share-safe|"
+        r"dirstate-v2|persistent-nodemap)\s*$"
+    ),
+    "Go pprof debug endpoint exposed": r"/debug/pprof/|\bgoroutine\b|\bheap\b",
+    "composer.lock exposed": r"\"(?:content-hash|packages)\"\s*:",
+    "package.json exposed": r"\"(?:name|version|dependencies|devDependencies|scripts)\"\s*:",
 }
+# Files that can hold passwords under any name: only what is known to be harmless is shown (the
+# pattern of what to blur starts with what to leave), and what proves the file is boxed.
+SETTINGS = {
+    r"docker-compose\.yml exposed": r"^services:|^\s+image:.*",
+    "Dockerfile exposed": r"(?i)^FROM\s+\S+.*",
+}
+URL_LOGIN = r"://([^\s/@\"']+)@"
+INLINE_SETTINGS = (URL_LOGIN, r"\b[A-Z][A-Z0-9_]+=([^\s\"\\]+)")
+RESPONSE_HEAD = r"HTTP/|(?:content-[\w-]+|server|date|last-modified|connection|accept-ranges):"
+COMPOSE_VALUES = (
+    rf"(?i)^(?!{RESPONSE_HEAD})(?!\s*(?:-\s*)?(?:version|image|build|container_name|restart):)"
+    r"(?!\s*-\s*[\"']?[\d.:]+(?:/tcp|/udp)?[\"']?\s*$)"  # - "443:443"
+    r"\s*(?:-\s*)?[\"']?[\w.-]+[\"']?\s*[:=]\s*(\S.*)$",
+    rf"(?i)^(?!{RESPONSE_HEAD})(?!\s*(?:-\s*)?[\"']?[\w.-]+[\"']?\s*[:=])\s*(\S.*)$",
+    URL_LOGIN,
+)
+DOCKERFILE_VALUES = (
+    rf"(?i)^(?!{RESPONSE_HEAD})(?!\s*(?:FROM|WORKDIR|COPY|EXPOSE|USER|VOLUME)\s)"
+    r"\s*(?:(?:ENV|ARG)\s+[\w.-]+[=\s]\s*|[A-Z]+\s+)?(\S.*)$",
+    URL_LOGIN,
+)
 
 # Error pages found on fetched pages: literals for grep -F, tried in order against Observed.
 ERRORS = {
-    "Directory listing enabled": ["Index of /", "Directory listing for /"],
+    "Directory listing enabled": ["Index of /", "Directory listing for /", "listing directory /"],
     "Django debug page": ["DEBUG = True"],
-    "Laravel or Whoops debug page": ["Whoops, looks like something went wrong", "ignition-"],
+    "Laravel or Whoops debug page": [
+        "Whoops, looks like something went wrong",
+        "ignition-",
+        "exception_title",
+    ],
     "ASP.NET detailed error page": ["Server Error in", "Stack Trace:"],
     "Java stack trace": ["Exception in thread", ".java:"],
     "Python traceback": ["Traceback (most recent call last):"],
     "PHP error output": ["Fatal error", "Parse error", "Warning", "Notice", "Stack trace:"],
-    "Node.js stack trace": [".js:"],
+    "Node.js stack trace": [".js:", ".cjs:", ".mjs:", ".ts:"],
     "Rails error page": ["Action Controller: Exception caught", "ActionController::RoutingError"],
     "Spring Whitelabel error page": ["Whitelabel Error Page"],
     "Internal file path in response": [
@@ -82,6 +115,9 @@ ERRORS = {
 }
 
 
+ERROR_TITLES = "|".join(re.escape(title) for title in ERRORS)
+
+
 def _error_literal(finding: Finding, _target: Target) -> dict:
     candidates = ERRORS[finding.title]
     observed = finding.observed.text
@@ -89,7 +125,7 @@ def _error_literal(finding: Finding, _target: Target) -> dict:
     return {"literal": literal}
 
 
-def exposed(title: str, proof: str) -> Rule:
+def exposed(title: str, proof: str, blur: tuple[str, ...] = INLINE_SETTINGS) -> Rule:
     return Rule(
         "DSC",
         title,
@@ -98,6 +134,7 @@ def exposed(title: str, proof: str) -> Rule:
         max_bytes=MAX_FILE,
         body_lines=15,
         boxes=(STATUS, Box(proof, "proving content", whole_line=False)),
+        blur=blur,
     )
 
 
@@ -117,6 +154,28 @@ def _admin_reachable(lines, _values=None) -> str | None:
 
 RULES = [
     *(exposed(title, proof) for title, proof in PROOF.items()),
+    *(
+        exposed(title, proof, blur)
+        for (title, proof), blur in zip(
+            SETTINGS.items(), (COMPOSE_VALUES, DOCKERFILE_VALUES), strict=True
+        )
+    ),
+    Rule(
+        "DSC",
+        "Subversion repository exposed",
+        "curl the first 64 bytes of wc.db | xxd; box the SQLite signature",
+        command=("curl", "-s", "-r", "0-63"),
+        max_bytes=MAX_FILE,
+        pipe="xxd",
+        http=False,
+        boxes=(
+            Box(
+                r"^00000000: (5351 4c69 7465 2066 6f72 6d61 7420 3300)",
+                "SQLite signature",
+                whole_line=False,
+            ),
+        ),
+    ),
     Rule(
         "DSC",
         "Admin interface reachable",
@@ -176,20 +235,9 @@ RULES = [
     Rule(
         "DSC",
         "security.txt not present",
-        "curl both security.txt locations; box each status line; no Contact: expected",
-        command=("curl", "-s", "-i"),
-        urls="urls",
-        values=lambda f, t: {
-            "urls": [
-                f"{t.scheme}://{t.url.split('://', 1)[1].split('/', 1)[0]}{path}"
-                for path in ("/.well-known/security.txt", "/security.txt")
-            ]
-        },
-        max_bytes=MAX_FILE,
-        body_lines=15,
-        absent=((r"(?i)^contact:", "security.txt is published now"),),
-        absent_all=True,
-        boxes=(Box(r"^HTTP/\S+ \d{3}", "status line", scope="all"),),
+        "skipped: an optional file that is not there, nothing to prove",
+        kind=SKIP,
+        reason="an optional file that is not there; nothing to prove",
     ),
     Rule(
         "DSC",
@@ -213,7 +261,7 @@ RULES = [
     ),
     Rule(
         "DSC",
-        "|".join(re.escape(title) for title in ERRORS),
+        ERROR_TITLES,
         "curl the page | grep -n -F '<marker>'; box the marker",
         command=BODY,
         grep="<<literal>>",

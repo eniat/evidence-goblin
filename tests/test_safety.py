@@ -8,7 +8,15 @@ from pathlib import Path
 import evidencegoblin
 from evidencegoblin.engine import Executor, plan, run
 from evidencegoblin.models import ParseResult, Result
-from tests.conftest import URL, FakeRunner, fast_settings, http, make_finding, make_target
+from tests.conftest import (
+    URL,
+    FakeRunner,
+    curl_sections,
+    fast_settings,
+    http,
+    make_finding,
+    make_target,
+)
 
 PACKAGE = Path(evidencegoblin.__file__).parent
 EVIL = "curl -sI 'https://app.example.com/'; rm -rf ~ #"
@@ -111,6 +119,6 @@ def test_supplied_cookie_is_blurred_in_the_command(tmp_path):
     settings = fast_settings(tmp_path, cookie="sid=secretvalue")
     work = plan(parsed(finding), settings)
     executor = Executor(settings, FakeRunner({URL: http("200", "server: nginx/1.18.0")}))
-    sections, _, _ = executor.curl_sections(work.captures[0])
+    sections, _, _ = curl_sections(executor, work.captures[0])
     (command, _), *_ = sections
     assert [command.text[s:e] for s, e in command.blurs] == ["secretvalue"]

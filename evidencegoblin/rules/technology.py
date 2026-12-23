@@ -3,9 +3,10 @@
 from __future__ import annotations
 
 import re
+from urllib.parse import urlsplit
 
 from evidencegoblin.models import Finding, Result, Target
-from evidencegoblin.rules import BODY, HEADERS, Box, Rule, Unsupported, header_line
+from evidencegoblin.rules import BODY, HEADERS, SKIP, Box, Rule, Unsupported, header_line
 
 FAVICON_PIPE = (
     'python3 -c "import sys,base64,mmh3;'
@@ -44,7 +45,41 @@ def _timing_headers(finding: Finding, _target: Target) -> dict:
     return {"items": names}
 
 
+DISCLOSED = re.compile(r"\|\s*grep -iE '\^\(([\w|-]+)\):'")
+
+
+def _software(finding: Finding, _target: Target) -> dict:
+    """One part per URL: ProbeGoblin prints a Reproduce command for each, with the header names
+    it shows, so every header listed is on one of the pages."""
+    pages: dict[str, list[str]] = {}
+    for step in finding.reproduce:
+        found, url = DISCLOSED.search(step), re.search(r"https?://[^\s'\"]+", step)
+        if found and url:
+            pages.setdefault(url.group(0), []).extend(found.group(1).split("|"))
+    if not pages:
+        raise Unsupported(Result.FAILED, "no Reproduce command names the headers")
+    parts = []
+    for url, names in pages.items():
+        values = {"url": url, "items": names, "names": names}
+        parts.append({"part": urlsplit(url).path or "/", "rule": SOFTWARE_PART, "values": values})
+    return {"parts": parts}
+
+
+SOFTWARE_PART = Rule(
+    "TEC",
+    "",
+    "one page's software headers",
+    command=HEADERS,
+    boxes=(Box(header_line("<<item>>"), "software header", each="items"),),
+)
+
 RULES = [
+    Rule(
+        "TEC",
+        "Software disclosed in response headers",
+        "curl each URL in Reproduce; box every header line named there",
+        values=_software,
+    ),
     Rule(
         "TEC",
         r"(?:Version disclosed in )?(?P<name>[A-Za-z0-9-]+) header"
@@ -71,7 +106,14 @@ RULES = [
     ),
     Rule(
         "TEC",
-        r"Favicon hash|Favicon matches the default .+ favicon",
+        "Favicon hash",
+        "skipped: a value to search for, not a problem",
+        kind=SKIP,
+        reason="a value to search for, not a problem",
+    ),
+    Rule(
+        "TEC",
+        "Favicon matches the default .+ favicon",
         "curl the favicon | python3 mmh3 hash (computed in Python); box the hash",
         command=BODY,
         pipe="favicon",

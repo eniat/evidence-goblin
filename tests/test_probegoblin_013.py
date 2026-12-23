@@ -14,7 +14,15 @@ from evidencegoblin.models import Result, Status
 from evidencegoblin.parser import parse_file, parse_text
 from evidencegoblin.rules import find_rule
 from evidencegoblin.rules.javascript import UNCONFIRMED_MISS, _libraries
-from tests.conftest import FIXTURES, URL, FakeRunner, fast_settings, http, make_finding
+from tests.conftest import (
+    FIXTURES,
+    URL,
+    FakeRunner,
+    curl_sections,
+    fast_settings,
+    http,
+    make_finding,
+)
 
 TEXT = FIXTURES / "probegoblin_013_sample.txt"
 JSON = FIXTURES / "probegoblin_013_sample.json"
@@ -92,7 +100,7 @@ def test_json_markdown_field_and_cve_table_are_ignored():
 
 def test_wrapped_library_lines_read_back_from_the_text():
     finding = next(f for t in read(TEXT).targets for f in t.findings if f.finding_id == "JS-001")
-    assert _libraries(finding) == [
+    assert [(lib.name, lib.unsure) for lib in _libraries(finding)] == [
         ("jQuery 1.12.4", False),
         ("Lodash 4.17.15", False),
         ("Moment.js 2.29.1", False),
@@ -121,8 +129,8 @@ def test_listed_password_inputs_are_grepped_and_boxed(tmp_path):
         "</form>\n"
     )
     planned, settings = only(tmp_path, "COO-002")
-    sections, _, _ = Executor(settings, FakeRunner({APP + "login": page})).curl_sections(
-        planned.captures[0]
+    sections, _, _ = curl_sections(
+        Executor(settings, FakeRunner({APP + "login": page})), planned.captures[0]
     )
     head, output = sections[0]
     assert head.text.endswith("| grep -n -i -F password")
@@ -154,7 +162,7 @@ def test_token_names_are_boxed_and_values_blurred(tmp_path):
     planned, settings = only(tmp_path, "COO-001")
     (capture,) = planned.captures
     assert capture.values["pages"] == [APP, LONG_PAGE, APP + "checkout"]
-    sections, _, _ = Executor(settings, FakeRunner(token_pages())).curl_sections(capture)
+    sections, _, _ = curl_sections(Executor(settings, FakeRunner(token_pages())), capture)
     assert len(sections) == 3
     assert boxed(sections) == ["jsessionid", "jsessionid", "PHPSESSID"]
     assert blurred(sections) == [TOKEN, TOKEN, PHP]
@@ -215,8 +223,8 @@ def test_digest_auth_boxes_its_challenge(tmp_path):
 def test_wrong_value_boxed_and_missing_headers_captioned(tmp_path):
     response = http("200", "content-type: text/html", "cross-origin-embedder-policy: unsafe-none")
     planned, settings = only(tmp_path, "HDR-001")
-    sections, _, _ = Executor(settings, FakeRunner({APP: response})).curl_sections(
-        planned.captures[0]
+    sections, _, _ = curl_sections(
+        Executor(settings, FakeRunner({APP: response})), planned.captures[0]
     )
     output = sections[-1][1]
     assert boxed(sections) == ["cross-origin-embedder-policy: unsafe-none"]
@@ -251,14 +259,12 @@ def test_isolation_fixed_since_fails(tmp_path, headers, reason):
 # Grouped secrets
 
 
-def test_grouped_header_secret_gives_one_image_per_url(tmp_path):
+def test_grouped_header_secret_gives_one_image_with_a_section_per_url(tmp_path):
     planned, _ = only(tmp_path, "LEK-001")
-    names = [c.path.name for c in planned.captures]
-    assert names == [
-        "LEK-001_jwt-in-headers_api-session.png",
-        "LEK-001_jwt-in-headers_api-profile.png",
-        "LEK-001_jwt-in-headers_api-v2-customers-00000000-0000-0000-0000.png",
-    ]
+    (capture,) = planned.captures
+    assert capture.path.name == "LEK-001_jwt-in-headers.png"
+    assert [unit.part for unit in capture.units[:2]] == ["/api/session", "/api/profile"]
+    assert len(capture.runs) == 3
     (skipped,) = planned.outcomes
     assert skipped.result == Result.SKIPPED and "7 more URLs not captured" in skipped.reason
 
@@ -266,8 +272,8 @@ def test_grouped_header_secret_gives_one_image_per_url(tmp_path):
 def test_grouped_header_values_are_boxed_and_blurred_in_their_headers(tmp_path):
     planned, settings = only(tmp_path, "LEK-001")
     response = http("200", f"x-auth-token: {JWT}", f"x-refresh-token: {REFRESH}")
-    sections, _, _ = Executor(settings, FakeRunner({APP + "api/session": response})).curl_sections(
-        planned.captures[0]
+    sections, _, _ = curl_sections(
+        Executor(settings, FakeRunner({APP + "api/session": response})), planned.captures[0]
     )
     assert boxed(sections) == [JWT, REFRESH]
     assert blurred(sections) == [JWT, REFRESH]
@@ -277,10 +283,10 @@ def test_grouped_body_secret_greps_its_prefix_per_file(tmp_path):
     key, other = "AKIA" + "A" * 16, "AKIA" + "B" * 16
     body = f"var a = 1;\nvar k = '{key}';\nvar b = 2;\nvar j = '{other}';\n"
     planned, settings = only(tmp_path, "LEK-002")
-    app_js, vendor_js = planned.captures
+    app_js, vendor_js = planned.captures[0].units
     assert vendor_js.values["grep"] == "ASIA"
     runner = FakeRunner({APP + "static/js/app.js": body})
-    sections, _, _ = Executor(settings, runner).curl_sections(app_js)
+    sections, _, _ = curl_sections(Executor(settings, runner), app_js)
     assert sections[0][0].text.endswith("| grep -n -F AKIA")
     assert boxed(sections) == [key, other] and blurred(sections) == [key, other]
 
@@ -289,6 +295,7 @@ def test_outcomes_name_the_url_part(tmp_path):
     response = http("200", f"x-auth-token: {JWT}", f"x-refresh-token: {REFRESH}")
     done = outcomes(tmp_path, "LEK-001", {APP + "api/session": response})
     reasons = {o.reason.split(":", 1)[0]: o.result for o in done}
+    assert set(reasons) >= {"/api/session", "/api/profile"}  # what shows, then what does not
     assert reasons["/api/session"] == Result.CAPTURED
     assert reasons["/api/profile"] == Result.FAILED  # nothing served for it here
     assert reasons["other URLs"] == Result.SKIPPED
@@ -305,15 +312,12 @@ def library_files():
     }
 
 
-def test_one_image_per_library_and_manual_for_the_rest(tmp_path):
+def test_one_image_for_the_libraries_and_manual_for_the_rest(tmp_path):
     done = outcomes(tmp_path, "JS-001", library_files())
     results = {o.reason.split(":", 1)[0]: (o.result, o.file) for o in done}
-    assert results["jQuery 1.12.4"][0] == Result.CAPTURED
-    assert results["jQuery 1.12.4"][1].name == (
-        "JS-001_outdated-javascript-libraries_jquery-1-12-4.png"
-    )
-    assert results["Moment.js 2.29.1"][0] == Result.CAPTURED
-    assert results["Handlebars 4.7.7"][0] == Result.CAPTURED
+    (captured,) = [o for o in done if o.result == Result.CAPTURED]
+    assert captured.reason == "jQuery 1.12.4, Moment.js 2.29.1, Handlebars 4.7.7"
+    assert captured.file.name == "JS-001_outdated-javascript-libraries.png"
     assert results["Lodash 4.17.15"][0] == Result.MANUAL  # third-party file, off-host
     assert results["AngularJS 1.8.2"][0] == Result.MANUAL  # runtime only
     assert results["Bootstrap 4.6.0"][0] == Result.MANUAL  # version from the URL path only
@@ -321,9 +325,9 @@ def test_one_image_per_library_and_manual_for_the_rest(tmp_path):
 
 def test_library_literal_comes_from_its_grep_command(tmp_path):
     planned, settings = only(tmp_path, "JS-001")
-    jquery = next(c for c in planned.captures if c.part == "jQuery 1.12.4")
+    jquery = next(c for c in planned.captures[0].units if c.part == "jQuery 1.12.4")
     assert jquery.values["literal"] == BANNER and jquery.values["file"] == JQUERY
-    sections, _, _ = Executor(settings, FakeRunner(library_files())).curl_sections(jquery)
+    sections, _, _ = curl_sections(Executor(settings, FakeRunner(library_files())), jquery)
     assert sections[0][0].text.endswith(f"| grep -n -F '{BANNER}'")
     assert boxed(sections) == [f"1:{BANNER}"]
 
@@ -333,7 +337,8 @@ def test_a_changed_library_fails_only_its_own_part(tmp_path):
     done = outcomes(tmp_path, "JS-001", files)
     moment = next(o for o in done if o.reason.startswith("Moment.js"))
     assert moment.result == Result.FAILED and "SHA-1 is now" in moment.reason
-    assert sum(o.result == Result.CAPTURED for o in done) == 2
+    (captured,) = [o for o in done if o.result == Result.CAPTURED]
+    assert captured.reason == "jQuery 1.12.4, Handlebars 4.7.7"
 
 
 def library_finding(observed, reproduce):
@@ -399,8 +404,8 @@ def test_new_json_fields_do_not_break_reading():
 
 def test_preflight_counts_each_finding_once(tmp_path):
     planned, settings = only(tmp_path, "JS-001")
-    assert len(planned.captures) == 3
-    assert len({id(f) for c in planned.captures for f in c.findings}) == 1
+    (capture,) = planned.captures
+    assert len(capture.runs) == 3 and len(capture.all_findings) == 1
     assert hashlib.sha1(MOMENT_BODY.encode(), usedforsecurity=False).hexdigest() in str(
-        [c.values.get("sha1") for c in planned.captures]
+        [c.values.get("sha1") for c in capture.units]
     )

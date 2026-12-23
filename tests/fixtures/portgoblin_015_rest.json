@@ -1,0 +1,1051 @@
+{
+  "tool": "PortGoblin",
+  "version": "0.1.5",
+  "schema": 1,
+  "generated": "2026-12-22 09:00 UTC",
+  "levels": [
+    "critical",
+    "high",
+    "medium",
+    "low",
+    "info",
+    "manual_check",
+    "observation",
+    "not_assessed",
+    "ok"
+  ],
+  "mode": "external",
+  "scope": [
+    "203.0.113.10"
+  ],
+  "excluded": [],
+  "max_rate": null,
+  "targets": [
+    {
+      "target": "203.0.113.10",
+      "host": "203.0.113.10",
+      "ips": [
+        "203.0.113.10"
+      ],
+      "hostnames": [],
+      "skipped_reason": null,
+      "counts": {
+        "critical": 1,
+        "high": 4,
+        "medium": 5,
+        "low": 4,
+        "info": 3,
+        "manual_check": 5,
+        "observation": 1
+      },
+      "ports": [
+        {
+          "protocol": "tcp",
+          "portid": 25,
+          "state": "open",
+          "service": {
+            "name": "smtp",
+            "product": "Postfix smtpd",
+            "version": null,
+            "cpes": []
+          },
+          "title": null,
+          "server": null
+        },
+        {
+          "protocol": "tcp",
+          "portid": 53,
+          "state": "open",
+          "service": {
+            "name": "domain",
+            "product": "ISC BIND",
+            "version": "9.11.4",
+            "cpes": []
+          },
+          "title": null,
+          "server": null
+        },
+        {
+          "protocol": "tcp",
+          "portid": 110,
+          "state": "open",
+          "service": {
+            "name": "pop3",
+            "product": "Dovecot pop3d",
+            "version": null,
+            "cpes": []
+          },
+          "title": null,
+          "server": null
+        },
+        {
+          "protocol": "tcp",
+          "portid": 143,
+          "state": "open",
+          "service": {
+            "name": "imap",
+            "product": "Dovecot imapd",
+            "version": null,
+            "cpes": []
+          },
+          "title": null,
+          "server": null
+        },
+        {
+          "protocol": "tcp",
+          "portid": 3260,
+          "state": "open",
+          "service": {
+            "name": "iscsi",
+            "product": null,
+            "version": null,
+            "cpes": []
+          },
+          "title": null,
+          "server": null
+        },
+        {
+          "protocol": "tcp",
+          "portid": 5005,
+          "state": "open",
+          "service": {
+            "name": "jdwp",
+            "product": "Java Debug Wire Protocol",
+            "version": null,
+            "cpes": []
+          },
+          "title": null,
+          "server": null
+        },
+        {
+          "protocol": "tcp",
+          "portid": 5672,
+          "state": "open",
+          "service": {
+            "name": "amqp",
+            "product": "RabbitMQ",
+            "version": "3.7.8",
+            "cpes": []
+          },
+          "title": null,
+          "server": null
+        },
+        {
+          "protocol": "tcp",
+          "portid": 6443,
+          "state": "open",
+          "service": {
+            "name": "https",
+            "product": null,
+            "version": null,
+            "cpes": []
+          },
+          "title": null,
+          "server": null
+        },
+        {
+          "protocol": "tcp",
+          "portid": 8080,
+          "state": "open",
+          "service": {
+            "name": "http",
+            "product": "Apache httpd",
+            "version": "2.4.41",
+            "cpes": []
+          },
+          "title": null,
+          "server": null
+        },
+        {
+          "protocol": "tcp",
+          "portid": 9100,
+          "state": "open",
+          "service": {
+            "name": "jetdirect",
+            "product": null,
+            "version": null,
+            "cpes": []
+          },
+          "title": null,
+          "server": null
+        },
+        {
+          "protocol": "tcp",
+          "portid": 11211,
+          "state": "open",
+          "service": {
+            "name": "memcached",
+            "product": "Memcached",
+            "version": "1.5.6",
+            "cpes": []
+          },
+          "title": null,
+          "server": null
+        },
+        {
+          "protocol": "udp",
+          "portid": 53,
+          "state": "open",
+          "service": {
+            "name": "domain",
+            "product": null,
+            "version": null,
+            "cpes": []
+          },
+          "title": null,
+          "server": null
+        },
+        {
+          "protocol": "udp",
+          "portid": 123,
+          "state": "open",
+          "service": {
+            "name": "ntp",
+            "product": null,
+            "version": null,
+            "cpes": []
+          },
+          "title": null,
+          "server": null
+        },
+        {
+          "protocol": "udp",
+          "portid": 500,
+          "state": "open",
+          "service": {
+            "name": "isakmp",
+            "product": null,
+            "version": null,
+            "cpes": []
+          },
+          "title": null,
+          "server": null
+        },
+        {
+          "protocol": "udp",
+          "portid": 11211,
+          "state": "open",
+          "service": {
+            "name": "memcached",
+            "product": "Memcached",
+            "version": "1.5.6",
+            "cpes": []
+          },
+          "title": null,
+          "server": null
+        }
+      ],
+      "modules": [
+        {
+          "module": "DNS",
+          "findings": [
+            {
+              "finding_id": "DNS-001",
+              "title": "Open DNS recursion",
+              "status": "medium",
+              "affected_url": "203.0.113.10:53/udp",
+              "observed": "answered a recursive lookup of an outside name",
+              "expected": null,
+              "why_it_matters": "The server looks up any name for anyone. Open resolvers are used to amplify denial of service attacks and are easier to poison.",
+              "remediation": "Allow recursion only for the client's own networks (BIND: allow-recursion), or turn it off on an authoritative server.",
+              "reproduce": [
+                "sudo nmap -Pn -sV -sU --script dns-recursion -p 53 203.0.113.10",
+                "dig @203.0.113.10 example.com A +recurse"
+              ],
+              "manual_steps": [],
+              "references": [
+                "https://nmap.org/nsedoc/scripts/dns-recursion.html"
+              ],
+              "check": "dns-recursion/open-dns-recursion",
+              "prefix": "DNS",
+              "hosts": [
+                "203.0.113.10:53/udp"
+              ],
+              "port": 53,
+              "protocol": "udp",
+              "service": "domain",
+              "cves": [],
+              "markdown": null
+            },
+            {
+              "finding_id": "DNS-002",
+              "title": "DNS zone transfer not tested",
+              "status": "manual_check",
+              "affected_url": "203.0.113.10:53",
+              "observed": "DNS open, zone transfer not tested",
+              "expected": null,
+              "why_it_matters": "A zone transfer lists every name in the zone, including internal ones. PortGoblin does not try it: it needs the client's domain names.",
+              "remediation": null,
+              "reproduce": [
+                "dig axfr @203.0.113.10 <domain>"
+              ],
+              "manual_steps": [
+                "Run it for each of the client's domains this server answers for."
+              ],
+              "references": [],
+              "check": "dns-zone-transfer/dns-zone-transfer-not-tested",
+              "prefix": "DNS",
+              "hosts": [
+                "203.0.113.10:53"
+              ],
+              "port": 53,
+              "protocol": "tcp",
+              "service": "ISC BIND 9.11.4",
+              "cves": [],
+              "markdown": null
+            }
+          ],
+          "tables": []
+        },
+        {
+          "module": "EXPOSE",
+          "findings": [
+            {
+              "finding_id": "EXPOSE-001",
+              "title": "iSCSI storage exposed to the internet",
+              "status": "high",
+              "affected_url": "203.0.113.10:3260",
+              "observed": "TCP 3260 open, iscsi",
+              "expected": null,
+              "why_it_matters": "iSCSI gives access to whole disks. Without CHAP anyone who can reach it can mount them, and with it the traffic is still not encrypted.",
+              "remediation": "Remove the service from the internet: allow only known source addresses at the firewall, or put it behind a VPN.",
+              "reproduce": [
+                "nmap -Pn -sV -p 3260 203.0.113.10"
+              ],
+              "manual_steps": [],
+              "references": [],
+              "check": "external-exposure/iscsi-storage-exposed-to-the-internet",
+              "prefix": "EXPOSE",
+              "hosts": [
+                "203.0.113.10:3260"
+              ],
+              "port": 3260,
+              "protocol": "tcp",
+              "service": "iscsi",
+              "cves": [],
+              "markdown": null
+            },
+            {
+              "finding_id": "EXPOSE-002",
+              "title": "Message queue or cluster service exposed to the internet",
+              "status": "medium",
+              "affected_url": "203.0.113.10:5672",
+              "observed": "TCP 5672 open, RabbitMQ 3.7.8",
+              "expected": null,
+              "why_it_matters": "MQTT, RabbitMQ, ZooKeeper and Kafka carry messages and settings between servers. Many are set up with no login or a default one, and anyone who gets in can read and change what the servers behind them act on.",
+              "remediation": "Remove the service from the internet: allow only known source addresses at the firewall, or put it behind a VPN.",
+              "reproduce": [
+                "nmap -Pn -sV -p 5672 203.0.113.10"
+              ],
+              "manual_steps": [],
+              "references": [],
+              "check": "external-exposure/message-queue-or-cluster-service-exposed-to-the-internet",
+              "prefix": "EXPOSE",
+              "hosts": [
+                "203.0.113.10:5672"
+              ],
+              "port": 5672,
+              "protocol": "tcp",
+              "service": "RabbitMQ 3.7.8",
+              "cves": [],
+              "markdown": null
+            },
+            {
+              "finding_id": "EXPOSE-003",
+              "title": "Container or orchestration API exposed to the internet",
+              "status": "medium",
+              "affected_url": "203.0.113.10:6443",
+              "observed": "TCP 6443 open, https",
+              "expected": null,
+              "why_it_matters": "These APIs control the containers and often the host. Even with authentication on, they should only be reachable from management networks.",
+              "remediation": "Remove the service from the internet: allow only known source addresses at the firewall, or put it behind a VPN.",
+              "reproduce": [
+                "nmap -Pn -sV -p 6443 203.0.113.10"
+              ],
+              "manual_steps": [],
+              "references": [],
+              "check": "external-exposure/container-or-orchestration-api-exposed-to-the-internet",
+              "prefix": "EXPOSE",
+              "hosts": [
+                "203.0.113.10:6443"
+              ],
+              "port": 6443,
+              "protocol": "tcp",
+              "service": "https",
+              "cves": [],
+              "markdown": null
+            },
+            {
+              "finding_id": "EXPOSE-004",
+              "title": "Database service exposed to the internet",
+              "status": "medium",
+              "affected_url": "203.0.113.10:11211",
+              "observed": "TCP 11211 open, Memcached 1.5.6",
+              "expected": null,
+              "why_it_matters": "Databases reachable from the internet are open to password guessing and to any unauthenticated access or vulnerability in the server, and hold the data an attacker is after.",
+              "remediation": "Remove the service from the internet: allow only known source addresses at the firewall, or put it behind a VPN.",
+              "reproduce": [
+                "nmap -Pn -sV -p 11211 203.0.113.10"
+              ],
+              "manual_steps": [],
+              "references": [],
+              "check": "external-exposure/database-service-exposed-to-the-internet",
+              "prefix": "EXPOSE",
+              "hosts": [
+                "203.0.113.10:11211",
+                "203.0.113.10:11211/udp"
+              ],
+              "port": 11211,
+              "protocol": "tcp",
+              "service": "Memcached 1.5.6",
+              "cves": [],
+              "markdown": null
+            },
+            {
+              "finding_id": "EXPOSE-004",
+              "title": "Database service exposed to the internet",
+              "status": "medium",
+              "affected_url": "203.0.113.10:11211/udp",
+              "observed": "UDP 11211 open, Memcached 1.5.6",
+              "expected": null,
+              "why_it_matters": "Databases reachable from the internet are open to password guessing and to any unauthenticated access or vulnerability in the server, and hold the data an attacker is after.",
+              "remediation": "Remove the service from the internet: allow only known source addresses at the firewall, or put it behind a VPN.",
+              "reproduce": [
+                "sudo nmap -Pn -sU -sV -p 11211 203.0.113.10"
+              ],
+              "manual_steps": [],
+              "references": [],
+              "check": "external-exposure/database-service-exposed-to-the-internet",
+              "prefix": "EXPOSE",
+              "hosts": [
+                "203.0.113.10:11211",
+                "203.0.113.10:11211/udp"
+              ],
+              "port": 11211,
+              "protocol": "udp",
+              "service": "Memcached 1.5.6",
+              "cves": [],
+              "markdown": null
+            },
+            {
+              "finding_id": "EXPOSE-005",
+              "title": "Printer service exposed to the internet",
+              "status": "low",
+              "affected_url": "203.0.113.10:9100",
+              "observed": "TCP 9100 open, jetdirect",
+              "expected": null,
+              "why_it_matters": "Anyone can print to the device, and printers often give away documents, address books and stored credentials.",
+              "remediation": "Remove the service from the internet: allow only known source addresses at the firewall, or put it behind a VPN.",
+              "reproduce": [
+                "nmap -Pn -sV -p 9100 203.0.113.10"
+              ],
+              "manual_steps": [],
+              "references": [],
+              "check": "external-exposure/printer-service-exposed-to-the-internet",
+              "prefix": "EXPOSE",
+              "hosts": [
+                "203.0.113.10:9100"
+              ],
+              "port": 9100,
+              "protocol": "tcp",
+              "service": "jetdirect",
+              "cves": [],
+              "markdown": null
+            }
+          ],
+          "tables": []
+        },
+        {
+          "module": "IKE",
+          "findings": [
+            {
+              "finding_id": "IKE-001",
+              "title": "IKE VPN identified",
+              "status": "info",
+              "affected_url": "203.0.113.10:500/udp",
+              "observed": "Cisco VPN Concentrator (XAUTH)",
+              "expected": null,
+              "why_it_matters": "An IPsec VPN gateway answers here. Listed so the client can confirm it is meant to be reachable and kept patched.",
+              "remediation": null,
+              "reproduce": [
+                "sudo nmap -Pn -sV -sU --script ike-version -p 500 203.0.113.10"
+              ],
+              "manual_steps": [],
+              "references": [
+                "https://nmap.org/nsedoc/scripts/ike-version.html"
+              ],
+              "check": "ike-version/ike-vpn-identified",
+              "prefix": "IKE",
+              "hosts": [
+                "203.0.113.10:500/udp"
+              ],
+              "port": 500,
+              "protocol": "udp",
+              "service": "isakmp",
+              "cves": [],
+              "markdown": null
+            },
+            {
+              "finding_id": "IKE-002",
+              "title": "IKE aggressive mode not tested",
+              "status": "manual_check",
+              "affected_url": "203.0.113.10:500/udp",
+              "observed": "IKE open, aggressive mode not tested",
+              "expected": null,
+              "why_it_matters": "In aggressive mode a gateway that uses a pre-shared key sends a hash of it to anyone who asks, which can then be cracked offline.",
+              "remediation": "Turn aggressive mode off, or use certificates instead of a pre-shared key.",
+              "reproduce": [
+                "sudo ike-scan -M -A --id=vpn 203.0.113.10"
+              ],
+              "manual_steps": [
+                "A reply with a Hash payload means aggressive mode is on. Try the group names the client gives you as --id. Needs root: ike-scan sends from UDP port 500."
+              ],
+              "references": [],
+              "check": "ike-aggressive-mode/ike-aggressive-mode-not-tested",
+              "prefix": "IKE",
+              "hosts": [
+                "203.0.113.10:500/udp"
+              ],
+              "port": 500,
+              "protocol": "udp",
+              "service": "isakmp",
+              "cves": [],
+              "markdown": null
+            }
+          ],
+          "tables": []
+        },
+        {
+          "module": "JAVA",
+          "findings": [
+            {
+              "finding_id": "JAVA-001",
+              "title": "Java debug port reachable",
+              "status": "critical",
+              "affected_url": "203.0.113.10:5005",
+              "observed": "JDWP answered (Java version: 11.0.2)",
+              "expected": null,
+              "why_it_matters": "The Java Debug Wire Protocol has no authentication. Anyone who can reach it can run code as the Java process.",
+              "remediation": "Turn the debug agent off (remove -agentlib:jdwp or -Xrunjdwp from the Java options), or bind it to localhost.",
+              "reproduce": [
+                "nmap -Pn -sV --script jdwp-info -p 5005 203.0.113.10"
+              ],
+              "manual_steps": [],
+              "references": [
+                "https://nmap.org/nsedoc/scripts/jdwp-info.html"
+              ],
+              "check": "jdwp/java-debug-port-reachable",
+              "prefix": "JAVA",
+              "hosts": [
+                "203.0.113.10:5005"
+              ],
+              "port": 5005,
+              "protocol": "tcp",
+              "service": "Java Debug Wire Protocol",
+              "cves": [],
+              "markdown": null
+            }
+          ],
+          "tables": []
+        },
+        {
+          "module": "K8S",
+          "findings": [
+            {
+              "finding_id": "K8S-001",
+              "title": "etcd answers without a client certificate",
+              "status": "high",
+              "affected_url": "203.0.113.10:2379",
+              "observed": "etcd 3.4.3 answered /version without a client certificate",
+              "expected": null,
+              "why_it_matters": "etcd holds a cluster's state, including Kubernetes secrets. It does not ask for a client certificate, so unless its own user accounts are turned on, anyone can read and change every key.",
+              "remediation": "Turn on client certificate authentication (--client-cert-auth and --trusted-ca-file) and allow only the API servers at the firewall.",
+              "reproduce": [
+                "curl -sk https://203.0.113.10:2379/version"
+              ],
+              "manual_steps": [
+                "Confirm with the client before reading any key. etcdctl --endpoints=https://203.0.113.10:2379 auth status shows whether accounts are on."
+              ],
+              "references": [],
+              "check": "etcd/etcd-answers-without-a-client-certificate",
+              "prefix": "K8S",
+              "hosts": [
+                "203.0.113.10:2379"
+              ],
+              "port": 2379,
+              "protocol": "tcp",
+              "service": null,
+              "cves": [],
+              "markdown": null
+            },
+            {
+              "finding_id": "K8S-002",
+              "title": "Kubernetes API answers anonymous requests",
+              "status": "low",
+              "affected_url": "203.0.113.10:6443",
+              "observed": "Kubernetes v1.18.2 answered /version without credentials",
+              "expected": null,
+              "why_it_matters": "Anonymous requests are on, and the version is given to anyone. Kubernetes allows /version by default, so this does not show that anything else can be read.",
+              "remediation": "Set --anonymous-auth=false on the API server if nothing needs it, and check which roles are bound to system:anonymous and system:unauthenticated.",
+              "reproduce": [
+                "curl -sk https://203.0.113.10:6443/version"
+              ],
+              "manual_steps": [
+                "List what anonymous users may do: kubectl --insecure-skip-tls-verify --server https://203.0.113.10:6443 auth can-i --list"
+              ],
+              "references": [],
+              "check": "kubernetes-api/kubernetes-api-answers-anonymous-requests",
+              "prefix": "K8S",
+              "hosts": [
+                "203.0.113.10:6443"
+              ],
+              "port": 6443,
+              "protocol": "tcp",
+              "service": "https",
+              "cves": [],
+              "markdown": null
+            },
+            {
+              "finding_id": "K8S-003",
+              "title": "Kubelet may allow anonymous access",
+              "status": "manual_check",
+              "affected_url": "203.0.113.10:10250",
+              "observed": "GET /version without credentials gave HTTP 404, not 401 or 403",
+              "expected": null,
+              "why_it_matters": "A kubelet that wants credentials answers 401 or 403. This one answered 404, so it probably lets anyone in. Anonymous access to the kubelet lists every pod on the node and usually allows commands to be run in them.",
+              "remediation": "Set authentication.anonymous.enabled: false and authorization.mode: Webhook in the kubelet configuration, and turn the read-only port 10255 off.",
+              "reproduce": [
+                "curl -sk https://203.0.113.10:10250/pods"
+              ],
+              "manual_steps": [
+                "Confirm it: a list of pods without credentials means access is open."
+              ],
+              "references": [],
+              "check": "kubelet/kubelet-may-allow-anonymous-access",
+              "prefix": "K8S",
+              "hosts": [
+                "203.0.113.10:10250"
+              ],
+              "port": 10250,
+              "protocol": "tcp",
+              "service": null,
+              "cves": [],
+              "markdown": null
+            }
+          ],
+          "tables": []
+        },
+        {
+          "module": "MAIL",
+          "findings": [
+            {
+              "finding_id": "MAIL-001",
+              "title": "Mail login allowed without encryption",
+              "status": "medium",
+              "affected_url": "203.0.113.10:110",
+              "observed": "POP3 offers USER, SASL PLAIN without TLS",
+              "expected": null,
+              "why_it_matters": "The server offers these logins before the connection is encrypted, so a mail client can send its username and password in clear text.",
+              "remediation": "Offer logins only after STARTTLS (Postfix: smtpd_tls_auth_only = yes; Dovecot: disable_plaintext_auth = yes), or only on the TLS ports 465, 993 and 995.",
+              "reproduce": [
+                "nmap -Pn -sV --script pop3-capabilities -p 110 203.0.113.10"
+              ],
+              "manual_steps": [],
+              "references": [
+                "https://nmap.org/nsedoc/scripts/pop3-capabilities.html"
+              ],
+              "check": "mail-login/mail-login-allowed-without-encryption",
+              "prefix": "MAIL",
+              "hosts": [
+                "203.0.113.10:25",
+                "203.0.113.10:143",
+                "203.0.113.10:110"
+              ],
+              "port": 110,
+              "protocol": "tcp",
+              "service": "Dovecot pop3d",
+              "cves": [],
+              "markdown": null
+            },
+            {
+              "finding_id": "MAIL-001",
+              "title": "Mail login allowed without encryption",
+              "status": "medium",
+              "affected_url": "203.0.113.10:143",
+              "observed": "IMAP offers AUTH=PLAIN without TLS",
+              "expected": null,
+              "why_it_matters": "The server offers these logins before the connection is encrypted, so a mail client can send its username and password in clear text.",
+              "remediation": "Offer logins only after STARTTLS (Postfix: smtpd_tls_auth_only = yes; Dovecot: disable_plaintext_auth = yes), or only on the TLS ports 465, 993 and 995.",
+              "reproduce": [
+                "nmap -Pn -sV --script imap-capabilities -p 143 203.0.113.10"
+              ],
+              "manual_steps": [],
+              "references": [
+                "https://nmap.org/nsedoc/scripts/imap-capabilities.html"
+              ],
+              "check": "mail-login/mail-login-allowed-without-encryption",
+              "prefix": "MAIL",
+              "hosts": [
+                "203.0.113.10:25",
+                "203.0.113.10:143",
+                "203.0.113.10:110"
+              ],
+              "port": 143,
+              "protocol": "tcp",
+              "service": "Dovecot imapd",
+              "cves": [],
+              "markdown": null
+            },
+            {
+              "finding_id": "MAIL-001",
+              "title": "Mail login allowed without encryption",
+              "status": "medium",
+              "affected_url": "203.0.113.10:25",
+              "observed": "SMTP offers AUTH PLAIN, AUTH LOGIN without TLS",
+              "expected": null,
+              "why_it_matters": "The server offers these logins before the connection is encrypted, so a mail client can send its username and password in clear text.",
+              "remediation": "Offer logins only after STARTTLS (Postfix: smtpd_tls_auth_only = yes; Dovecot: disable_plaintext_auth = yes), or only on the TLS ports 465, 993 and 995.",
+              "reproduce": [
+                "nmap -Pn -sV --script smtp-commands -p 25 203.0.113.10"
+              ],
+              "manual_steps": [],
+              "references": [
+                "https://nmap.org/nsedoc/scripts/smtp-commands.html"
+              ],
+              "check": "mail-login/mail-login-allowed-without-encryption",
+              "prefix": "MAIL",
+              "hosts": [
+                "203.0.113.10:25",
+                "203.0.113.10:143",
+                "203.0.113.10:110"
+              ],
+              "port": 25,
+              "protocol": "tcp",
+              "service": "Postfix smtpd",
+              "cves": [],
+              "markdown": null
+            },
+            {
+              "finding_id": "MAIL-002",
+              "title": "SMTP VRFY or EXPN offered",
+              "status": "info",
+              "affected_url": "203.0.113.10:25",
+              "observed": "VRFY, EXPN",
+              "expected": null,
+              "why_it_matters": "VRFY and EXPN can tell anyone which mailboxes and lists exist. Many servers list VRFY but give the same answer for every name, so confirm it by hand.",
+              "remediation": "Turn the commands off (Postfix: disable_vrfy_command = yes).",
+              "reproduce": [
+                "nmap -Pn -sV --script smtp-commands -p 25 203.0.113.10"
+              ],
+              "manual_steps": [],
+              "references": [
+                "https://nmap.org/nsedoc/scripts/smtp-commands.html"
+              ],
+              "check": "smtp-commands/smtp-vrfy-or-expn-offered",
+              "prefix": "MAIL",
+              "hosts": [
+                "203.0.113.10:25"
+              ],
+              "port": 25,
+              "protocol": "tcp",
+              "service": "Postfix smtpd",
+              "cves": [],
+              "markdown": null
+            },
+            {
+              "finding_id": "MAIL-003",
+              "title": "SMTP open relay not tested",
+              "status": "manual_check",
+              "affected_url": "203.0.113.10:25",
+              "observed": "SMTP open, relaying not tested",
+              "expected": null,
+              "why_it_matters": "An open relay lets anyone send mail through the server. PortGoblin does not test this: the test tries to pass mail to outside addresses.",
+              "remediation": null,
+              "reproduce": [
+                "nmap -Pn -sV --script smtp-open-relay -p 25 203.0.113.10"
+              ],
+              "manual_steps": [
+                "Run smtp-open-relay only when the rules of engagement allow it: nmap lists it as intrusive."
+              ],
+              "references": [
+                "https://nmap.org/nsedoc/scripts/smtp-open-relay.html"
+              ],
+              "check": "smtp-relay/smtp-open-relay-not-tested",
+              "prefix": "MAIL",
+              "hosts": [
+                "203.0.113.10:25"
+              ],
+              "port": 25,
+              "protocol": "tcp",
+              "service": "Postfix smtpd",
+              "cves": [],
+              "markdown": null
+            }
+          ],
+          "tables": []
+        },
+        {
+          "module": "MEMCACHED",
+          "findings": [
+            {
+              "finding_id": "MEMCACHED-001",
+              "title": "Unauthenticated Memcached",
+              "status": "high",
+              "affected_url": "203.0.113.10:11211",
+              "observed": "statistics answered without a login (Memcached 1.5.6)",
+              "expected": null,
+              "why_it_matters": "Anyone who can reach the port can read, change and delete everything in the cache, often sessions and personal data.",
+              "remediation": "Bind Memcached to localhost or a private address (-l), turn UDP off (-U 0), and block the port at the firewall.",
+              "reproduce": [
+                "nmap -Pn -sV --script memcached-info -p 11211 203.0.113.10"
+              ],
+              "manual_steps": [],
+              "references": [
+                "https://nmap.org/nsedoc/scripts/memcached-info.html"
+              ],
+              "check": "memcached-auth/unauthenticated-memcached",
+              "prefix": "MEMCACHED",
+              "hosts": [
+                "203.0.113.10:11211",
+                "203.0.113.10:11211/udp"
+              ],
+              "port": 11211,
+              "protocol": "tcp",
+              "service": "Memcached 1.5.6",
+              "cves": [],
+              "markdown": null
+            },
+            {
+              "finding_id": "MEMCACHED-001",
+              "title": "Unauthenticated Memcached",
+              "status": "high",
+              "affected_url": "203.0.113.10:11211/udp",
+              "observed": "statistics answered without a login (Memcached 1.5.6)",
+              "expected": null,
+              "why_it_matters": "Anyone who can reach the port can read, change and delete everything in the cache, often sessions and personal data. Over UDP the server can also be used to amplify denial of service attacks, by up to 50,000 times.",
+              "remediation": "Bind Memcached to localhost or a private address (-l), turn UDP off (-U 0), and block the port at the firewall.",
+              "reproduce": [
+                "sudo nmap -Pn -sV -sU --script memcached-info -p 11211 203.0.113.10"
+              ],
+              "manual_steps": [],
+              "references": [
+                "https://nmap.org/nsedoc/scripts/memcached-info.html"
+              ],
+              "check": "memcached-auth/unauthenticated-memcached",
+              "prefix": "MEMCACHED",
+              "hosts": [
+                "203.0.113.10:11211",
+                "203.0.113.10:11211/udp"
+              ],
+              "port": 11211,
+              "protocol": "udp",
+              "service": "Memcached 1.5.6",
+              "cves": [],
+              "markdown": null
+            }
+          ],
+          "tables": []
+        },
+        {
+          "module": "NTP",
+          "findings": [
+            {
+              "finding_id": "NTP-001",
+              "title": "NTP discloses version and host details",
+              "status": "info",
+              "affected_url": "203.0.113.10:123/udp",
+              "observed": "version=ntpd 4.2.6p5, system=Linux/3.10.0, refid=10.0.0.1",
+              "expected": null,
+              "why_it_matters": "The server answers NTP control queries, which give its version, operating system and time source to anyone.",
+              "remediation": "Refuse control queries (ntp.conf: restrict default noquery).",
+              "reproduce": [
+                "sudo nmap -Pn -sV -sU --script ntp-info -p 123 203.0.113.10"
+              ],
+              "manual_steps": [],
+              "references": [
+                "https://nmap.org/nsedoc/scripts/ntp-info.html"
+              ],
+              "check": "ntp-info/ntp-discloses-version-and-host-details",
+              "prefix": "NTP",
+              "hosts": [
+                "203.0.113.10:123/udp"
+              ],
+              "port": 123,
+              "protocol": "udp",
+              "service": "ntp",
+              "cves": [],
+              "markdown": null
+            },
+            {
+              "finding_id": "NTP-002",
+              "title": "NTP monlist not tested",
+              "status": "manual_check",
+              "affected_url": "203.0.113.10:123/udp",
+              "observed": "NTP open, monlist not tested",
+              "expected": null,
+              "why_it_matters": "Old ntpd versions answer monlist with up to 600 addresses, which is used to amplify denial of service attacks. PortGoblin does not send it: nmap lists ntp-monlist as intrusive.",
+              "remediation": null,
+              "reproduce": [
+                "sudo nmap -Pn -sU --script ntp-monlist -p 123 203.0.113.10"
+              ],
+              "manual_steps": [
+                "Run it only when the rules of engagement allow intrusive scripts."
+              ],
+              "references": [
+                "https://nmap.org/nsedoc/scripts/ntp-monlist.html"
+              ],
+              "check": "ntp-monlist/ntp-monlist-not-tested",
+              "prefix": "NTP",
+              "hosts": [
+                "203.0.113.10:123/udp"
+              ],
+              "port": 123,
+              "protocol": "udp",
+              "service": "ntp",
+              "cves": [],
+              "markdown": null
+            }
+          ],
+          "tables": []
+        },
+        {
+          "module": "SCOPE",
+          "findings": [
+            {
+              "finding_id": "SCOPE-001",
+              "title": "Certificate names not in the scope",
+              "status": "observation",
+              "affected_url": "203.0.113.10:25",
+              "observed": "mail.acme.example",
+              "expected": null,
+              "why_it_matters": "The certificate names hosts that are not in the scope. They were not scanned, and need the client's approval before they are.",
+              "remediation": null,
+              "reproduce": [
+                "nmap -Pn -sV --script ssl-cert -p 25 203.0.113.10"
+              ],
+              "manual_steps": [
+                "Ask the client whether these names should be added to the scope."
+              ],
+              "references": [],
+              "check": "certificate-names/certificate-names-not-in-the-scope",
+              "prefix": "SCOPE",
+              "hosts": [
+                "203.0.113.10:25"
+              ],
+              "port": 25,
+              "protocol": "tcp",
+              "service": "Postfix smtpd",
+              "cves": [],
+              "markdown": null
+            }
+          ],
+          "tables": []
+        },
+        {
+          "module": "TLS",
+          "findings": [
+            {
+              "finding_id": "TLS-001",
+              "title": "Legacy SSL or TLS protocols offered",
+              "status": "low",
+              "affected_url": "203.0.113.10:25",
+              "observed": "1. LOW TLS 1.0 offered: TLSv1.0 accepted",
+              "expected": null,
+              "why_it_matters": "TLS 1.0 is deprecated (RFC 8996).\nLOW at most, because SMTP on port 25 falls back to plain text by design: a sender that refuses weak TLS delivers the mail with no encryption at all.",
+              "remediation": "Offer TLS 1.2 and 1.3 only.",
+              "reproduce": [
+                "nmap -Pn -sV --script ssl-enum-ciphers -p 25 203.0.113.10"
+              ],
+              "manual_steps": [],
+              "references": [
+                "https://www.rfc-editor.org/rfc/rfc8996",
+                "https://www.rfc-editor.org/rfc/rfc7568",
+                "https://nmap.org/nsedoc/scripts/ssl-enum-ciphers.html"
+              ],
+              "check": "tls/legacy-ssl-or-tls-protocols-offered",
+              "prefix": "TLS",
+              "hosts": [
+                "203.0.113.10:25"
+              ],
+              "port": 25,
+              "protocol": "tcp",
+              "service": "Postfix smtpd",
+              "cves": [],
+              "markdown": null
+            },
+            {
+              "finding_id": "TLS-002",
+              "title": "Weak TLS certificate key or signature",
+              "status": "low",
+              "affected_url": "203.0.113.10:25",
+              "observed": "1. LOW TLS certificate key under 2048 bits: RSA 1024-bit key\n2. LOW TLS certificate signed with SHA-1: signature sha1WithRSAEncryption",
+              "expected": null,
+              "why_it_matters": "TLS certificate key under 2048 bits: Keys under 2048 bits are below current minimums and may be factorable.\nTLS certificate signed with SHA-1: SHA-1 signatures can be forged with collision attacks.\nLOW at most, because SMTP on port 25 falls back to plain text by design: a sender that refuses weak TLS delivers the mail with no encryption at all.",
+              "remediation": "Reissue the certificate with an RSA key of 2048 bits or more (or ECDSA) and a SHA-256 signature.",
+              "reproduce": [
+                "nmap -Pn -sV --script ssl-cert -p 25 203.0.113.10"
+              ],
+              "manual_steps": [],
+              "references": [],
+              "check": "tls/weak-tls-certificate-key-or-signature",
+              "prefix": "TLS",
+              "hosts": [
+                "203.0.113.10:25"
+              ],
+              "port": 25,
+              "protocol": "tcp",
+              "service": "Postfix smtpd",
+              "cves": [],
+              "markdown": null
+            }
+          ],
+          "tables": []
+        },
+        {
+          "module": "WEB",
+          "findings": [
+            {
+              "finding_id": "WEB-001",
+              "title": "Basic authentication over plain HTTP",
+              "status": "high",
+              "affected_url": "203.0.113.10:8080",
+              "observed": "WWW-Authenticate: Basic (realm=Router\\x0D)",
+              "expected": null,
+              "why_it_matters": "Basic authentication sends the username and password, only base64 encoded, with every request. Over plain HTTP anyone on the path can read them.",
+              "remediation": "Serve the page over HTTPS only and redirect HTTP before asking for credentials.",
+              "reproduce": [
+                "nmap -Pn -sV --script http-auth -p 8080 203.0.113.10",
+                "curl -sI http://203.0.113.10:8080/"
+              ],
+              "manual_steps": [],
+              "references": [
+                "https://nmap.org/nsedoc/scripts/http-auth.html"
+              ],
+              "check": "http-auth/basic-authentication-over-plain-http",
+              "prefix": "WEB",
+              "hosts": [
+                "203.0.113.10:8080"
+              ],
+              "port": 8080,
+              "protocol": "tcp",
+              "service": "Apache httpd 2.4.41",
+              "cves": [],
+              "markdown": null
+            }
+          ],
+          "tables": []
+        }
+      ]
+    }
+  ],
+  "findings": [],
+  "options": {
+    "tcp": true,
+    "udp": true,
+    "top_udp": null,
+    "checks": true,
+    "intel": true
+  },
+  "ipv6_not_scanned": {},
+  "comparison": null
+}

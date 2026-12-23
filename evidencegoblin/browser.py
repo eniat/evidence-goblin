@@ -46,13 +46,14 @@ def chromium_path() -> str | None:
 
 def poc_html(url: str) -> str:
     safe = html.escape(url, quote=True)
+    shown = html.escape(config.hide_tokens(url))
     return (
         '<!doctype html><html><head><meta charset="utf-8"><title>Clickjacking PoC</title>'
         "<style>body{font-family:sans-serif;margin:16px;background:#fff;color:#111}"
         "h1{margin:0 0 8px;font-size:24px}"
         "#target-url{font-family:monospace;font-size:16px;display:inline-block}"
         "iframe{width:1240px;height:640px;border:1px solid #888;margin-top:8px}</style>"
-        f'</head><body><h1>Clickjacking PoC</h1><p><span id="target-url">{safe}</span></p>'
+        f'</head><body><h1>Clickjacking PoC</h1><p><span id="target-url">{shown}</span></p>'
         f'<iframe id="target" src="{safe}"></iframe></body></html>\n'
     )
 
@@ -135,14 +136,23 @@ class Browser:
         context.route("**/*", guard)
         return context
 
-    def clickjack(self, target: Target, url: str, path: Path) -> Path:
-        """Frame url on a local PoC page, confirm it rendered, screenshot it with boxes."""
+    def clickjack(self, target: Target, url: str, path: Path, answers: bool = False) -> Path:
+        """Frame url on a local PoC page, confirm it rendered, screenshot it with boxes.
+        answers: the framed page must also answer below 400."""
         poc = poc_html(url)
         context = self._context(target, poc)
         try:
             page = context.new_page()
             messages: list[str] = []
             page.on("console", lambda message: messages.append(message.text))
+            statuses: list[int] = []
+
+            def answered(response) -> None:
+                request = response.request
+                if request.is_navigation_request() and not response.url.startswith(POC_ORIGIN):
+                    statuses.append(response.status)
+
+            page.on("response", answered)
             page.goto(POC_URL, wait_until="load", timeout=LOAD_TIMEOUT)
             handle = page.locator("#target").element_handle()
             frame = handle.content_frame() if handle else None
@@ -159,6 +169,8 @@ class Browser:
             frame = handle.content_frame() if handle else None
             if frame is None or not frame.url or frame.url.startswith(("chrome-error:", "about:")):
                 raise BrowserFailed("the page did not load inside the frame")
+            if answers and statuses and statuses[-1] >= 400:
+                raise BrowserFailed(f"the page answers {statuses[-1]}")
             shown = frame.evaluate(
                 "() => document.body ? document.body.innerText.trim().length"
                 " + document.body.querySelectorAll('*').length : 0"

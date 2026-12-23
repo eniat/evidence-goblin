@@ -265,10 +265,11 @@ def _join(parts: list[str], raw: list[str], width: int, value_column: int) -> st
             text = part
             continue
         previous = parts[index - 1]
-        # rich starts a word too long for the column on its own line, then folds it
+        # rich starts a word too long for the column on its own line, then folds it. A row past
+        # the width is a whole link the Goblins print unfolded, so nothing continues it.
         folded = (
-            len(raw[index - 1]) >= width
-            and value_column + len(previous) >= width
+            len(raw[index - 1]) == width
+            and value_column + len(previous) == width
             and " " not in previous
         )
         text += part if folded else " " + part
@@ -638,32 +639,55 @@ NEW_COMMAND = (
     "redis-cli ",
     "rsync ",
     "snmpget ",
+    "dig ",
+    "openssl ",
+    "ike-scan ",
 )
 HOST_PREFIX = re.compile(r"^\[?[0-9A-Za-z:.%-]+\]?:\d+(?:/udp)?: ")
 CUT = re.compile(r"^\(\+\d+ more, --verbose shows all\)$")
 MAX_RATE = re.compile(r"\bMax rate +(\d+) packets per second\b")
 
 
-def _own_lines(observed: list[str], entry: str) -> tuple[list[str], bool]:
-    """This host's Observed lines plus the lines that continue them; never another host's.
-    Also whether PortGoblin's cut came while this host's lines were printing (so a group's
-    numbered lines may be missing some of its problems)."""
-    prefix = entry.removesuffix("/udp")
+def _own_lines(observed: list[str], entry: str, entries: list[str]) -> tuple[list[str], bool]:
+    """This host's Observed lines plus the lines that continue them; never another host's, and
+    never the TCP lines of a port that is also open on UDP. Also whether PortGoblin's cut left
+    out some of this host's lines (so its numbered problems may not all be known)."""
+    plain = entry.removesuffix("/udp")
+    prefix = entry
+    named = any(line.startswith(entry + ": ") for line in observed)
+    if entry != plain and plain not in entries and not named:
+        prefix = plain  # older saves name the protocol in Hosts only
     own: list[str] = []
     taking = cut = False
     for line in observed:
         if HOST_PREFIX.match(line) or line.startswith(prefix + ": "):
-            taking = line.startswith(prefix + ":") or line.startswith(entry + ":")
+            taking = line.startswith(prefix + ": ")
         elif CUT.match(line):
-            cut = cut or taking
+            cut = cut or taking or not own
             taking = False
         if taking:
             own.append(line)
     return own, cut
 
 
+UDP_SCAN = re.compile(r"\bnmap\b.* -sU\b.* -p (\S+) ")
+
+
+def _entry_url(entry: str, entries: list[str], reproduce: list[str]) -> str | None:
+    """The host:port URL of a Hosts entry. PortGoblin's text names SNMP and IPMI ports without
+    /udp, so a port that is only scanned with -sU, and has no UDP entry of its own, is UDP."""
+    url = host_url(entry)
+    if url is None or entry.endswith(("/udp", "/tcp")) or f"{entry}/udp" in entries:
+        return url
+    port = entry.rsplit(":", 1)[-1]
+    scans = [step for step in reproduce if step.startswith(("nmap ", "sudo nmap "))]
+    udp = [m for step in scans if (m := UDP_SCAN.search(step)) and port in m.group(1).split(",")]
+    return url.replace("tcp://", "udp://", 1) if udp and len(udp) == len(scans) else url
+
+
 # 192.0.2.5:445, 192.0.2.5:161/udp, or a bare address (SCOPE findings name no port). Multi-host
-# saves add /tcp.
+# saves add /tcp. In Hosts a level follows the port when the ports of one finding differ.
+HOST_LEVEL = re.compile(rf"^(\S+) \(({LABEL})\)$")
 HOST_ENTRY = re.compile(r"^(\[?[0-9A-Za-z:.%-]+?\]?)(?::(\d+)(?:/(tcp|udp))?)?$")
 
 
@@ -728,7 +752,9 @@ class _PortParser:
         elif not any(ESTATE_OVERVIEW.match(line) for line in self.lines):
             index = 0
             while index < len(self.lines):
-                if PORT_HEAD.match(self.lines[index]):
+                if self.lines[index] == COMPARED:
+                    index = self._after_comparison(index)
+                elif PORT_HEAD.match(self.lines[index]):
                     index = self._block(index)
                 else:
                     index += 1
@@ -738,6 +764,14 @@ class _PortParser:
         if not self.result.targets and not self.result.problems:
             self.problem(0, "no PortGoblin findings found")
         return self.result
+
+    def _after_comparison(self, start: int) -> int:
+        """The section after "Compared with an earlier scan". That one lists what changed, fixed
+        findings included, so nothing in it is a finding of this scan."""
+        for index in range(start + 1, len(self.lines)):
+            if PORT_SECTION.match(self.lines[index]):
+                return index
+        return len(self.lines)
 
     def _target(self, entry: str, line: int) -> Target:
         address = host_address(entry)
@@ -783,27 +817,34 @@ class _PortParser:
         hosts_text = _join(*values["Hosts"], PORT_WIDTH, column or 0)
         observed = values.get("Observed", ([], []))[0]
         reproduce = _commands(values.get("Reproduce"), column)
+        commands_cut = any(CUT.match(part) for part in values.get("Reproduce", ([], []))[0])
         manual = values.get("Manual", ([], []))[0]
         refs = values.get("References", ([], []))[0]
+        hosts: list[tuple[str, str]] = []  # entry, level
         for entry in [h.strip() for h in hosts_text.split(",") if h.strip()]:
-            url = host_url(entry)
+            leveled = HOST_LEVEL.match(entry)
+            hosts.append((leveled.group(1), leveled.group(2)) if leveled else (entry, status))
+        entries = [entry for entry, _ in hosts]
+        for entry, level in hosts:
+            url = _entry_url(entry, entries, reproduce)
             if url is None:
                 self.problem(start, f"{finding_id}: host entry not understood: {entry}")
                 continue
-            lines, cut = _own_lines(observed, entry)
+            lines, cut = _own_lines(observed, entry, entries)
             self._target(entry, start).findings.append(
                 Finding(
                     tool="portgoblin",
                     module="PortGoblin",
                     finding_id=finding_id,
                     title=title.strip(),
-                    status=PORT_STATUS[status],
+                    status=PORT_STATUS[level],
                     line=start + 1,
                     url=url,
                     observed=Field(lines, " ".join(lines), cut),
                     why=_join(*values.get("Why", ([], [])), PORT_WIDTH, column or 0),
                     fix=_join(*values.get("Fix", ([], [])), PORT_WIDTH, column or 0),
                     reproduce=reproduce,
+                    reproduce_cut=commands_cut,
                     manual=list(manual),
                     refs=list(refs),
                     source=self.source,
@@ -894,7 +935,8 @@ class _PortParser:
 
     def _estate_groups(self, finding_id: str, body: list[tuple[int, str]], top: _Group):
         """Read a finding's lines into the shared fields (top) and its groups of hosts: one
-        host with its own fields, or "N hosts, same result" with host rows."""
+        host with its own fields, or "N hosts, same result" with host rows. The ports of one
+        host can form a group too: "1 host, 4 services at LOW, same result"."""
         groups: list[_Group] = []
         group = top
         current: _Group | _Row | None = None
@@ -952,7 +994,12 @@ class _PortParser:
 ACROSS_HOSTS = re.compile(r"^Findings across \d+ hosts?(?: {3}|$)")
 ESTATE_OVERVIEW = re.compile(r"^Overview {3}\d+ hosts? with open ports\b")
 ESTATE_TAIL = re.compile(r"^(.*?) {3}\d+ of \d+ hosts?(?:, same result)?$")
-CLUSTER = re.compile(rf"^ {{4}}\d+ hosts(?: at ({LABEL}))?, same result$")
+CLUSTER = re.compile(rf"^ {{4}}\d+ hosts?(?:, \d+ services?)?(?: at ({LABEL}))?, same result$")
+COMPARED = "Compared with an earlier scan"
+PORT_SECTION = re.compile(
+    r"^(?:Results by host|Quick wins|Observations|Vulnerable versions|Passed checks|Not assessed"
+    r"|Hosts|Services|Overview {3}|Findings across )"
+)
 ESTATE_FIELDS = ("Observed", "Why", "Fix", "Reproduce", "Manual", "References")
 ESTATE_LABEL_WIDTH = 13  # an 11 character label column and 2 spaces
 ESTATE_ROW = re.compile(rf"^(\S+)(?: {{2,}}({LABEL})(?= {{2}}|$))?(?: {{2,}}(\S.*))?$")
@@ -1004,6 +1051,8 @@ def _commands(field: tuple[list[str], list[str]] | None, column: int | None) -> 
     parts, raw = field
     entries: list[tuple[list[str], list[str]]] = []
     for part, line in zip(parts, raw, strict=True):
+        if CUT.match(part):
+            continue
         if not entries or part.startswith(NEW_COMMAND):
             entries.append(([part], [line]))
         else:

@@ -12,7 +12,15 @@ from evidencegoblin.capture import grep_fixed
 from evidencegoblin.engine import Executor, plan, run
 from evidencegoblin.models import ParseResult, Result
 from evidencegoblin.rules import MANUAL, SKIP, TERMINAL, all_rules, find_rule
-from tests.conftest import URL, FakeRunner, fast_settings, http, make_finding, make_target
+from tests.conftest import (
+    URL,
+    FakeRunner,
+    curl_sections,
+    fast_settings,
+    http,
+    make_finding,
+    make_target,
+)
 
 TITLES = [
     ("HDR", "Content-Security-Policy not enforced", TERMINAL),
@@ -66,8 +74,9 @@ def test_cookie_findings_share_one_image(tmp_path):
         make_finding("COO-003", "Cookie other without Secure", line=3),
     ]
     work = plan([ParseResult("probegoblin", [target])], fast_settings(tmp_path))
-    assert [c.id_label for c in work.captures] == ["COO-001-002", "COO-003"]
-    assert work.captures[0].path.name == "COO-001-002_cookie-sid.png"
+    (capture,) = work.captures  # one response sets both cookies
+    assert capture.path.name == "COO-001-003_cookies.png"
+    assert len(capture.runs) == 1
 
 
 def test_grep_fixed_matches_grep_n_f():
@@ -101,7 +110,7 @@ def test_follow_shows_every_hop_and_boxes_the_last(tmp_path):
             URL: http("200", "strict-transport-security: max-age=86400"),
         }
     )
-    sections, _, _ = Executor(settings, runner).curl_sections(work.captures[0])
+    sections, _, _ = curl_sections(Executor(settings, runner), work.captures[0])
     assert len(sections) == 2
     boxed = [line.text[s:e] for line in sections[1][1] for s, e in line.boxes]
     assert boxed == ["max-age=86400"]

@@ -267,6 +267,8 @@ def test_sni_is_only_taken_for_the_same_port():
     assert server_name(finding, target) == "fs01.lab"
     finding.url = "tcp://127.0.0.4:9443"
     assert server_name(finding, target) is None
+    finding.reproduce_cut = True  # its own command was left out, and the name goes per host
+    assert server_name(finding, target) == "fs01.lab"
 
 
 def test_max_rate_is_kept_on_every_nmap_rerun(tmp_path):
@@ -355,10 +357,11 @@ def test_max_hosts_counts_prefix_and_title_across_the_run(tmp_path):
     work = plan([result], fast_settings(tmp_path, max_hosts=1, only=["EXPOSE-002", "SSH-001"]))
     assert sorted((c.target.host, c.findings[0].finding_id) for c in work.captures) == [
         ("127.0.0.2", "EXPOSE-002"),
-        ("127.0.0.2", "SSH-001"),
+        ("127.0.0.4", "SSH-001"),  # the one port with every SSH problem of the run
     ]
     skipped = [o for o in work.outcomes if o.result == Result.SKIPPED]
-    assert len(skipped) == 4 and {o.reason for o in skipped} == {"over --max-hosts 1"}
+    assert len(skipped) == 3 and all("over --max-hosts 1" in o.reason for o in skipped)
+    assert any(o.reason.endswith("; 127.0.0.4:22 shows the same") for o in skipped)
 
 
 # The new ProbeGoblin rules

@@ -6,10 +6,11 @@ as one of ProbeGoblin's four probe origins, and the one Observed names is chosen
 
 from __future__ import annotations
 
+import re
 from urllib.parse import urlsplit
 
 from evidencegoblin.models import Finding, Result, Target
-from evidencegoblin.rules import HEADERS, Box, Rule, Unsupported, header_line
+from evidencegoblin.rules import HEADERS, Box, Rule, Unsupported, header_line, observed_text
 
 ACAC = header_line("access-control-allow-credentials")
 
@@ -29,12 +30,18 @@ def probe_origins(url: str) -> list[str]:
 
 
 def _origin(finding: Finding, target: Target) -> dict:
+    """The probe origin Observed names, or a part for each when it lists several."""
     probes = probe_origins(target.url)
-    for line in finding.observed.lines:
-        if line.strip().startswith("Origin: "):
-            named = line.strip()[len("Origin: ") :].split(" -> ", 1)[0].strip()
-            if named in probes:
-                return {"origin": named, "origin_header": f"Origin: {named}"}
+    listed = re.findall(r"\bOrigin: (\S+) -> ", observed_text(finding))
+    named = [origin for origin in dict.fromkeys(listed) if origin in probes]
+    if len(named) == 1:
+        return {"origin": named[0], "origin_header": f"Origin: {named[0]}"}
+    if named:
+        parts = []
+        for origin in named:
+            values = {"origin": origin, "origin_header": f"Origin: {origin}"}
+            parts.append({"part": f"Origin {origin}", "rule": REFLECTED, "values": values})
+        return {"parts": parts}
     if "wildcard" in finding.title or "status changes" in finding.title:
         return {"origin": probes[0], "origin_header": f"Origin: {probes[0]}"}
     raise Unsupported(Result.FAILED, "Observed names no ProbeGoblin probe origin")
@@ -51,6 +58,13 @@ def cors(title: str, describe: str, *boxes: Box) -> Rule:
         boxes=boxes,
     )
 
+
+REFLECTED = cors(
+    "",
+    "one probe Origin",
+    Box(r"(?i)^access-control-allow-origin:\s*<<origin>>\s*$", "reflected origin"),
+    Box(ACAC, "credentials", required=False),
+)
 
 RULES = [
     cors(

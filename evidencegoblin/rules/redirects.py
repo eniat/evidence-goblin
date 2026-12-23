@@ -49,6 +49,8 @@ def _resources(finding: Finding, _target: Target) -> dict:
     """URLs from Observed lines such as 'script: http://cdn.example.com/a.js'."""
     items = []
     for line in observed_lines(finding):
+        if line.startswith("Also on: "):  # pages with the same resources, not resources
+            break
         match = re.search(r"(http://\S+)", line)
         if match and match.group(1) not in items:
             items.append(match.group(1))
@@ -122,6 +124,20 @@ RULES = [
         command=HEADERS,
         values=_first_redirect,
         boxes=(Box(r"(?i)^location:.*<<destination>>", "Location to <<destination>>"),),
+    ),
+    Rule(
+        "RED",
+        "Active mixed content|Passive mixed content",
+        "Chromium loads the page when only the browser saw it; box each listed URL in its Mixed "
+        "Content console messages",
+        kind=BROWSER,
+        runner="browser",
+        browser="console",
+        tools=("playwright",),
+        http=False,
+        when=lambda f: any(step.startswith("Open ") for step in f.reproduce),
+        values=_resources,
+        boxes=(Box("<<item>>", "listed http:// resource", whole_line=False, each="items"),),
     ),
     Rule(
         "RED",

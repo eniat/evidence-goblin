@@ -102,7 +102,7 @@ def test_cut_observed_is_never_borrowed_from_another_host():
     assert not by_host["192.0.2.6"].observed.cut
     # The cut came inside 192.0.2.7's lines: only TLS 1.0 shows, so all four are looked for
     assert len(by_host["192.0.2.7"].observed.lines) == 1 and by_host["192.0.2.7"].observed.cut
-    assert by_host["192.0.2.11"].observed.lines == [] and not by_host["192.0.2.11"].observed.cut
+    assert by_host["192.0.2.11"].observed.lines == [] and by_host["192.0.2.11"].observed.cut
 
 
 def test_cut_or_missing_lines_look_for_every_legacy_protocol(tmp_path):
@@ -348,13 +348,15 @@ def test_udp_checks_need_root(tmp_path, monkeypatch):
     assert "sudo" in plan_.outcomes[0].reason
 
 
-def test_max_hosts_keeps_the_first_n(tmp_path):
+def test_max_hosts_keeps_n_ports_and_names_the_others(tmp_path):
     result = parse_file(SAMPLE)
     settings = fast_settings(tmp_path, max_hosts=2, only=["TLS-001"])
     plan_ = plan([result], settings)
     assert [c.target.host for c in plan_.captures] == ["192.0.2.5", "192.0.2.6"]
     skipped = [o for o in plan_.outcomes if o.result == Result.SKIPPED]
-    assert len(skipped) == 5 and skipped[0].reason == "over --max-hosts 2"
+    assert len(skipped) == 5 and skipped[0].reason == (
+        "192.0.2.9:443 left out, over --max-hosts 2; see 192.0.2.5:443"
+    )
 
 
 def test_smb_session_repeats_portgoblins_tool(tmp_path, monkeypatch):

@@ -1,0 +1,452 @@
+PortGoblin 0.1.5 | Knocking on every door
+
+╭──────────────────────────────────────────────────────────────────────────────────────────────────────────────────────╮
+│ Mode     External |                                                                                                  │
+│ Targets   (0 hosts)                                                                                                  │
+│ Live     2 hosts with open ports | 21 TCP open | 1 UDP open | 0 UDP open|filtered                                    │
+│ Results  0 critical | 3 high | 10 medium | 1 low | 3 info | 1 manual check | 1 observation | 0 not assessed          │
+╰──────────────────────────────────────────────────────────────────────────────────────────────────────────────────────╯
+
+Compared with an earlier scan
+earlier.json, PortGoblin 0.1.5, 2026-12-22 09:00 UTC
+
+Ports  0 new | 0 closed | 0 changed | 0 not checked
+
+Findings  0 new | 4 fixed | 36 still present | 0 not checked
+                                                                                                                        
+  Change          Level          Finding                                 Host:Port                                Note  
+ ────────────────────────────────────────────────────────────────────────────────────────────────────────────────────── 
+  fixed           HIGH           rlogin, rsh or rexec exposed            203.0.113.10:513                         -     
+  fixed           MEDIUM         Telnet exposed                          203.0.113.10:23, 203.0.113.10:2323,      -     
+                                                                         203.0.113.11:23                                
+  still present   HIGH           File sharing or RPC service exposed     203.0.113.10:445, 203.0.113.11:445       -     
+                                 to the internet                                                                        
+  still present   HIGH           Legacy SSL or TLS protocols offered     203.0.113.10:443                         -     
+  still present   HIGH           SMB shares listed without a password    203.0.113.10:445                         -     
+  still present   MEDIUM         Database service exposed to the         203.0.113.10:6379, 203.0.113.11:6379     -     
+                                 internet                                                                               
+  still present   MEDIUM         End-of-life software                    203.0.113.10:6379, 203.0.113.11:80,      -     
+                                                                         203.0.113.11:6379                              
+  still present   MEDIUM         IPMI exposed                            203.0.113.10:623/udp                     -     
+  still present   MEDIUM         Java RMI or AJP exposed                 203.0.113.10:1099                        -     
+  still present   MEDIUM         Java RMI or AJP service exposed to      203.0.113.10:8009                        -     
+                                 the internet                                                                           
+  still present   MEDIUM         Remote administration service exposed   203.0.113.10:3389                        -     
+                                 to the internet                                                                        
+  still present   MEDIUM         SMB signing weaknesses                  203.0.113.10:445, 203.0.113.11:445       -     
+  still present   MEDIUM         Weak SSH algorithms offered             203.0.113.10:2222                        -     
+  still present   MEDIUM         Weak TLS certificate key or signature   203.0.113.10:8443, 203.0.113.10:9443     -     
+  still present   MEDIUM         Weak TLS cipher suites offered          203.0.113.10:443, 203.0.113.10:8443,     -     
+                                                                         203.0.113.11:443                               
+  still present   LOW            Legacy SSL or TLS protocols offered     203.0.113.10:8443, 203.0.113.11:443      -     
+  still present   LOW            SMB null or guest session accepted      203.0.113.11:445                         -     
+  still present   LOW            Weak SSH algorithms offered             203.0.113.10:22                          -     
+  still present   INFO           Edge device identified                  203.0.113.10:4444                        -     
+  still present   INFO           NTLM discloses host and domain names    203.0.113.10:80, 203.0.113.10:3389       -     
+  still present   INFO           SSH exposed to the internet             203.0.113.10:22, 203.0.113.10:2222       -     
+  still present   INFO           Weak TLS cipher suites offered          203.0.113.10:9443                        -     
+  still present   MANUAL CHECK   Edge device version not known           203.0.113.10:4443                        -     
+  still present   OBSERVATION    Certificate names not in the scope      203.0.113.10:443, 203.0.113.10:8443,     -     
+                                                                         203.0.113.10:9443, 203.0.113.11:443            
+                                                                                                                        
+
+Overview   2 hosts with open ports, 18 findings
+                                                                                                                        
+  ID           Finding                                            203.0.113.10   203.0.113.11                           
+ ─────────────────────────────────────────────────────────────────────────────────────────────                          
+  EXPOSE-001   File sharing or RPC service exposed to the             HIGH           HIGH                               
+               internet                                                                                                 
+  TLS-001      Legacy SSL or TLS protocols offered                    HIGH            LOW                               
+  SMB-001      SMB shares listed without a password                   HIGH            ·                                 
+  EOL-001      End-of-life software                                    MED            MED                               
+  EXPOSE-003   Database service exposed to the internet                MED            MED                               
+  SMB-002      SMB signing weaknesses                                  MED            MED                               
+  TLS-002      Weak TLS cipher suites offered                          MED            MED                               
+  EXPOSE-002   Remote administration service exposed to the            MED            ·                                 
+               internet                                                                                                 
+  EXPOSE-004   Java RMI or AJP service exposed to the internet         MED            ·                                 
+  IPMI-001     IPMI exposed                                            MED            ·                                 
+  JAVA-001     Java RMI or AJP exposed                                 MED            ·                                 
+  SSH-001      Weak SSH algorithms offered                             MED            ·                                 
+  TLS-003      Weak TLS certificate key or signature                   MED            ·                                 
+  SMB-003      SMB null or guest session accepted                      ·              LOW                               
+  EDGE-001     Edge device identified                                 INFO            ·                                 
+  EXPOSE-005   SSH exposed to the internet                            INFO            ·                                 
+  NTLM-001     NTLM discloses host and domain names                   INFO            ·                                 
+  SCOPE-001    Certificate names not in the scope                      OBS            OBS                               
+                                                                                                                        
+               Manual checks                                           1              0                                 
+               Not assessed                                            0              0                                 
+               Open TCP/UDP                                           16/1           5/0                                
+                                                                                                                        
+  No open ports    none  
+  Down or skipped  none  
+
+Findings across 2 hosts   3 high | 10 medium | 1 low | 3 info | 1 manual check | 1 observation
+
+   HIGH   EXPOSE-001  File sharing or RPC service exposed to the internet   2 of 2 hosts, same result
+    Observed     TCP 445 open, microsoft-ds                                                                             
+    203.0.113.10:445/tcp  nmap -Pn -sV -p 445 203.0.113.10                                                              
+    203.0.113.11:445/tcp  nmap -Pn -sV -p 445 203.0.113.11                                                              
+    Why          SMB, NetBIOS, RPC and NFS are built for trusted networks. Exposed to the internet they invite          
+                 password spraying, relay and exploitation of the next wormable bug.                                    
+    Fix          Remove the service from the internet: allow only known source addresses at the firewall, or put it     
+                 behind a VPN.                                                                                          
+
+   HIGH   TLS-001  Legacy SSL or TLS protocols offered   2 of 2 hosts
+    203.0.113.10:443/tcp
+      Observed     1. HIGH SSLv3 offered: SSLv3 accepted with CBC suites, open to POODLE (CVE-2014-3566)                
+      Why          SSLv3 is broken (POODLE) and deprecated (RFC 7568).                                                  
+      Reproduce    nmap -Pn -sV --script ssl-enum-ciphers -p 443 203.0.113.10                                           
+    2 hosts at LOW, same result
+      Observed     1. LOW TLS 1.0 offered: TLSv1.0 accepted                                                             
+      Why          TLS 1.0 is deprecated (RFC 8996).                                                                    
+      203.0.113.10:8443/tcp  nmap -Pn -sV --script ssl-enum-ciphers -p 8443 203.0.113.10                                
+      203.0.113.11:443/tcp   nmap -Pn -sV --script ssl-enum-ciphers -p 443 203.0.113.11                                 
+    Fix          Offer TLS 1.2 and 1.3 only.                                                                            
+
+   HIGH   SMB-001  SMB shares listed without a password   1 of 2 hosts
+    203.0.113.10:445/tcp
+      Observed     null session: public (READ), finance (no access), IPC$ (no access)                                   
+                   guest session: accepted, share listing refused (Error enumerating shares: STATUS_ACCESS_DENIED)      
+      Why          Anyone can list the shares without a password, which helps an attacker map the host and find         
+                   readable data.                                                                                       
+                   A session was accepted but share listing was refused. Other RPC enumeration (users, groups) may      
+                   still work over it.                                                                                  
+                   Raised to HIGH because netexec reports READ or WRITE access on public for the null session.          
+      Fix          Disable null and guest access (Windows: RestrictAnonymous and the Guest account; Samba: restrict     
+                   anonymous = 2, map to guest = never).                                                                
+      Reproduce    netexec smb 203.0.113.10 -u '' -p '' --shares                                                        
+                   netexec smb 203.0.113.10 -u guest -p '' --shares                                                     
+
+   MEDIUM   EOL-001  End-of-life software   2 of 2 hosts
+    2 hosts, same result
+      Observed     Redis 7.0.15: Redis 7.0 ended 2024-07-29                                                             
+                     (version-based, unconfirmed, distro backports possible)                                            
+      Fix          Redis: upgrade to 8.12 or later: https://example.org/redis                                           
+                   Or confirm the vendor or distro still supports this build.                                           
+      203.0.113.10:6379/tcp  nmap -Pn -sV -p 6379 203.0.113.10                                                          
+      203.0.113.11:6379/tcp  nmap -Pn -sV -p 6379 203.0.113.11                                                          
+    203.0.113.11:80/tcp
+      Observed     nginx 1.24.0: nginx 1.24 ended 2024-04-23                                                            
+                     (version-based, unconfirmed, distro backports possible)                                            
+      Fix          nginx: upgrade to 1.31 or later: https://example.org/nginx                                           
+                   Or confirm the vendor or distro still supports this build.                                           
+      Reproduce    nmap -Pn -sV -p 80 203.0.113.11                                                                      
+    Why          Upstream no longer ships security fixes for this release, unless a vendor or distro provides extended  
+                 support. The release is worked out from the version nmap reported, so confirm it on the host.          
+    Manual       Check whether the OS vendor supports this package version (for example Ubuntu ESM or RHEL) before      
+                 reporting it as unsupported.                                                                           
+
+   MEDIUM   EXPOSE-003  Database service exposed to the internet   2 of 2 hosts, same result
+    Observed     TCP 6379 open, Redis key-value store 7.0.15                                                            
+    203.0.113.10:6379/tcp  nmap -Pn -sV -p 6379 203.0.113.10                                                            
+    203.0.113.11:6379/tcp  nmap -Pn -sV -p 6379 203.0.113.11                                                            
+    Why          Databases reachable from the internet are open to password guessing and to any unauthenticated access  
+                 or vulnerability in the server, and hold the data an attacker is after.                                
+    Fix          Remove the service from the internet: allow only known source addresses at the firewall, or put it     
+                 behind a VPN.                                                                                          
+
+   MEDIUM   SMB-002  SMB signing weaknesses   2 of 2 hosts, same result
+    Observed     1. MEDIUM SMB signing not required: SMBv2+: Message signing enabled but not required                   
+    203.0.113.10:445/tcp  nmap -Pn -sV --script smb2-security-mode -p 445 203.0.113.10                                  
+    203.0.113.11:445/tcp  nmap -Pn -sV --script smb2-security-mode -p 445 203.0.113.11                                  
+    Reproduce    netexec smb <host>  (shows signing:False)                                                              
+    Why          Without required signing, NTLM authentication to this host can be relayed by an attacker on the        
+                 network.                                                                                               
+    Fix          Require SMB signing (Group Policy: Microsoft network server: Digitally sign communications (always);   
+                 Samba: server signing = mandatory).                                                                    
+
+   MEDIUM   TLS-002  Weak TLS cipher suites offered   2 of 2 hosts
+    2 hosts, same result
+      Observed     1. MEDIUM 64-bit block cipher suites offered: TLS_RSA_WITH_3DES_EDE_CBC_SHA (nmap: 64-bit block      
+                   cipher 3DES vulnerable to SWEET32 attack)                                                            
+                   2. LOW Cipher suites with MD5 integrity offered: TLS_RSA_WITH_RC4_128_MD5 (nmap: Ciphersuite uses    
+                   MD5 for message integrity)                                                                           
+      Why          64-bit block cipher suites offered: 64-bit block ciphers such as 3DES are open to SWEET32 on long    
+                   connections.                                                                                         
+                   Cipher suites with MD5 integrity offered: MD5 is a broken hash and should not protect message        
+                   integrity.                                                                                           
+                   Rating: nmap ssl-enum-ciphers least strength D, raised here as MEDIUM.                               
+      Fix          Remove the weak suites (anonymous, export, NULL, RC4, 3DES, MD5 and small DH groups) from the        
+                   server's TLS configuration.                                                                          
+      203.0.113.10:8443/tcp  nmap -Pn -sV --script ssl-enum-ciphers -p 8443 203.0.113.10                                
+      203.0.113.11:443/tcp   nmap -Pn -sV --script ssl-enum-ciphers -p 443 203.0.113.11                                 
+    203.0.113.10:443/tcp
+      Observed     1. MEDIUM RC4 cipher suites offered: TLS_RSA_WITH_RC4_128_SHA (nmap: Broken cipher RC4 is            
+                   deprecated by RFC 7465)                                                                              
+                   2. INFO No forward secrecy: nmap: Forward Secrecy not supported by any cipher                        
+      Why          RC4 cipher suites offered: RC4 has keystream biases that leak plaintext and is prohibited (RFC       
+                   7465).                                                                                               
+                   No forward secrecy: Without forward secrecy, a stolen server key decrypts recorded past sessions.    
+                   Rating: nmap ssl-enum-ciphers least strength C, raised here as MEDIUM.                               
+      Fix          RC4 cipher suites offered: Remove the weak suites (anonymous, export, NULL, RC4, 3DES, MD5 and       
+                   small DH groups) from the server's TLS configuration.                                                
+                   No forward secrecy: Offer ECDHE suites or TLS 1.3, and prefer them over RSA key exchange.            
+      Reproduce    nmap -Pn -sV --script ssl-enum-ciphers -p 443 203.0.113.10                                           
+    203.0.113.10:9443/tcp  INFO
+      Observed     1. INFO No forward secrecy: nmap: Forward Secrecy not supported by any cipher                        
+      Why          Without forward secrecy, a stolen server key decrypts recorded past sessions.                        
+                   Rating: nmap ssl-enum-ciphers least strength A, raised here as INFO.                                 
+      Fix          Offer ECDHE suites or TLS 1.3, and prefer them over RSA key exchange.                                
+      Reproduce    nmap -Pn -sV --script ssl-enum-ciphers -p 9443 203.0.113.10                                          
+
+   MEDIUM   EXPOSE-002  Remote administration service exposed to the internet   1 of 2 hosts
+    203.0.113.10:3389/tcp
+      Observed     TCP 3389 open, ms-wbt-server                                                                         
+      Why          Remote desktop and remote shell services are a common way in: password spraying, credential          
+                   stuffing and pre-authentication bugs (for example BlueKeep on RDP).                                  
+      Fix          Remove the service from the internet: allow only known source addresses at the firewall, or put it   
+                   behind a VPN. Require MFA for remote access.                                                         
+      Reproduce    nmap -Pn -sV -p 3389 203.0.113.10                                                                    
+
+   MEDIUM   EXPOSE-004  Java RMI or AJP service exposed to the internet   1 of 2 hosts
+    203.0.113.10:8009/tcp
+      Observed     TCP 8009 open, ajp13                                                                                 
+      Why          RMI and AJP are meant for other servers, not for clients. RMI is open to deserialisation and JMX     
+                   attacks, and AJP to file reads on unpatched Tomcat (Ghostcat, CVE-2020-1938).                        
+      Fix          Remove the service from the internet: allow only known source addresses at the firewall, or put it   
+                   behind a VPN.                                                                                        
+      Reproduce    nmap -Pn -sV -p 8009 203.0.113.10                                                                    
+
+   MEDIUM   IPMI-001  IPMI exposed   1 of 2 hosts
+    203.0.113.10:623/udp
+      Observed     Version:, IPMI-2.0                                                                                   
+      Why          A BMC answers on this address. BMCs often allow password hash retrieval (RAKP) by design, so their   
+                   exposure matters.                                                                                    
+                   The port is reachable from the internet, so anyone can try it.                                       
+      Fix          Remove the service from the internet: allow only known source addresses at the firewall, or put it   
+                   behind a VPN.                                                                                        
+      Reproduce    sudo nmap -Pn -sV -sU --script ipmi-version -p 623 203.0.113.10                                      
+      Manual       Check whether this BMC needs to be reachable from this network.                                      
+
+   MEDIUM   JAVA-001  Java RMI or AJP exposed   1 of 2 hosts
+    203.0.113.10:1099/tcp
+      Observed     RMI registry lists jmxrmi                                                                            
+      Why          RMI and AJP are meant for other servers, not for clients. RMI registries are open to                 
+                   deserialisation and JMX attacks, and AJP to request smuggling and file reads on unpatched Tomcat     
+                   (Ghostcat, CVE-2020-1938).                                                                           
+                   The port is reachable from the internet, so anyone can try it.                                       
+      Fix          Bind the port to localhost or allow only the servers that use it at the firewall. On Tomcat, remove  
+                   the AJP connector if it is not used, or set a secret on it.                                          
+                   Remove the service from the internet: allow only known source addresses at the firewall, or put it   
+                   behind a VPN.                                                                                        
+      Reproduce    nmap -Pn -sV --script rmi-dumpregistry -p 1099 203.0.113.10                                          
+
+   MEDIUM   SSH-001  Weak SSH algorithms offered   1 of 2 hosts
+    203.0.113.10:2222/tcp
+      Observed     1. MEDIUM SSH RC4 ciphers offered: arcfour                                                           
+                   2. LOW SSH 64-bit block ciphers offered: 3des-cbc                                                    
+      Why          SSH RC4 ciphers offered: RC4 has known keystream biases and is deprecated for SSH (RFC 8758).        
+                   SSH 64-bit block ciphers offered: 64-bit block ciphers weaken over long sessions (birthday attacks   
+                   such as SWEET32).                                                                                    
+      Reproduce    nmap -Pn -sV --script ssh2-enum-algos -p 2222 203.0.113.10                                           
+                   ssh -vv 203.0.113.10 -p 2222  (shows offers)                                                         
+    203.0.113.10:22/tcp  LOW
+      Observed     1. LOW SSH CBC mode ciphers offered: aes128-cbc                                                      
+      Why          CBC mode in SSH has known plaintext-recovery weaknesses; CTR and GCM modes avoid them.               
+      Reproduce    nmap -Pn -sV --script ssh2-enum-algos -p 22 203.0.113.10                                             
+                   ssh -vv 203.0.113.10 -p 22  (shows offers)                                                           
+    Fix          Remove them from Ciphers in sshd_config, then restart sshd.                                            
+
+   MEDIUM   TLS-003  Weak TLS certificate key or signature   1 of 2 hosts
+    203.0.113.10:8443/tcp
+      Observed     1. MEDIUM TLS certificate key under 2048 bits: RSA 1024-bit key                                      
+      Why          Keys under 2048 bits are below current minimums and may be factorable.                               
+      Reproduce    nmap -Pn -sV --script ssl-cert -p 8443 203.0.113.10                                                  
+    203.0.113.10:9443/tcp
+      Observed     1. MEDIUM TLS certificate signed with SHA-1: signature sha1WithRSAEncryption                         
+      Why          SHA-1 signatures can be forged with collision attacks.                                               
+      Reproduce    nmap -Pn -sV --script ssl-cert -p 9443 203.0.113.10                                                  
+    Fix          Reissue the certificate with an RSA key of 2048 bits or more (or ECDSA) and a SHA-256 signature.       
+
+   LOW   SMB-003  SMB null or guest session accepted   1 of 2 hosts
+    203.0.113.11:445/tcp
+      Observed     null session: accepted, share listing refused (Error enumerating shares: STATUS_ACCESS_DENIED)       
+                   guest session: accepted, share listing refused (Error enumerating shares: STATUS_ACCESS_DENIED)      
+      Why          A session was accepted but share listing was refused. Other RPC enumeration (users, groups) may      
+                   still work over it.                                                                                  
+      Fix          Disable null and guest access (Windows: RestrictAnonymous and the Guest account; Samba: restrict     
+                   anonymous = 2, map to guest = never).                                                                
+      Reproduce    netexec smb 203.0.113.11 -u '' -p '' --shares                                                        
+                   netexec smb 203.0.113.11 -u guest -p '' --shares                                                     
+
+   INFO   EDGE-001  Edge device identified   1 of 2 hosts
+    203.0.113.10:4444/tcp
+      Observed     F5 BIG-IP: redirect "/my.policy"                                                                     
+      Why          VPN gateways, firewalls and similar devices face the internet by design and are often the first      
+                   thing attacked when a new vulnerability is published.                                                
+      Fix          F5 BIG-IP: keep the firmware current and follow the vendor's security advisories:                    
+                   https://my.f5.com/manage/s/article/K12201527                                                         
+      Reproduce    nmap -Pn -sV -sC -p 4444 203.0.113.10                                                                
+
+   INFO   EXPOSE-005  SSH exposed to the internet   1 of 2 hosts
+    203.0.113.10:22/tcp
+      Observed     TCP 22 open, ssh                                                                                     
+      Reproduce    nmap -Pn -sV -p 22 203.0.113.10                                                                      
+    203.0.113.10:2222/tcp
+      Observed     TCP 2222 open, ssh                                                                                   
+      Reproduce    nmap -Pn -sV -p 2222 203.0.113.10                                                                    
+    Why          SSH is often exposed on purpose. Listed so the client can confirm each one is meant to be reachable    
+                 and uses keys rather than passwords.                                                                   
+    Fix          Confirm the exposure is intended. Allow only key authentication, or restrict source addresses.         
+
+   INFO   NTLM-001  NTLM discloses host and domain names   1 of 2 hosts
+    203.0.113.10:80/tcp
+      Observed     HTTP: Target_Name=ACME, DNS_Computer_Name=web01.acme.example, Product_Version=10.0.17763             
+      Reproduce    nmap -Pn -sV --script http-ntlm-info -p 80 203.0.113.10                                              
+    203.0.113.10:3389/tcp
+      Observed     RDP: Target_Name=ACME, DNS_Computer_Name=dc01.acme.example, Product_Version=10.0.17763               
+      Reproduce    nmap -Pn -sV --script rdp-ntlm-info -p 3389 203.0.113.10                                             
+    Why          The NTLM challenge gives domain, host name and Windows build to anyone who connects. Useful for        
+                 password spraying and phishing.                                                                        
+    Fix          Turn NTLM authentication off on internet-facing services, or put them behind a VPN.                    
+
+   MANUAL CHECK   EDGE-002  Edge device version not known   1 of 2 hosts
+    203.0.113.10:4443/tcp
+      Observed     Fortinet FortiGate: redirect "/remote/login"; version not known; 1 known exploited CVE in CISA KEV,  
+                   newest CVE-2024-55591 (added 2025-01-14)                                                             
+      Why          VPN gateways, firewalls and similar devices face the internet by design and are often the first      
+                   thing attacked when a new vulnerability is published. CISA lists vulnerabilities in this product     
+                   that attackers have used. The scan does not show which version is installed, so this does not say    
+                   the device is affected.                                                                              
+      Fix          Fortinet FortiGate: check the installed version against the vendor's security advisories:            
+                   https://fortiguard.fortinet.com/psirt                                                                
+      Reproduce    nmap -Pn -sV -sC -p 4443 203.0.113.10                                                                
+      Manual       Ask the client for the installed firmware version and build.                                         
+                   Compare it with the fixed versions, starting with CVE-2024-55591.                                    
+
+   OBSERVATION   SCOPE-001  Certificate names not in the scope   2 of 2 hosts, same result
+    Observed     mail.acme.example                                                                                      
+    203.0.113.10:443/tcp   nmap -Pn -sV --script ssl-cert -p 443 203.0.113.10                                           
+    203.0.113.10:8443/tcp  nmap -Pn -sV --script ssl-cert -p 8443 203.0.113.10                                          
+    203.0.113.10:9443/tcp  nmap -Pn -sV --script ssl-cert -p 9443 203.0.113.10                                          
+    203.0.113.11:443/tcp   nmap -Pn -sV --script ssl-cert -p 443 203.0.113.11                                           
+    Why          The certificate names hosts that are not in the scope. They were not scanned, and need the client's    
+                 approval before they are.                                                                              
+    Manual       Ask the client whether these names should be added to the scope.                                       
+
+Vulnerable versions   3 services
+  Every row is version-based, unconfirmed, distro backports possible.
+  EDB = Exploit-DB, MSF = Metasploit, EOL = end of life.
+                                                                                                     
+  Host:Port           Service          Level   CVEs   KEV   EPSS   EDB   MSF   EOL          Latest   
+ ─────────────────────────────────────────────────────────────────────────────────────────────────── 
+  203.0.113.10:6379   Redis 7.0.15     -          0     -      -     0     -   2024-07-29   Unknown  
+  203.0.113.11:6379   Redis 7.0.15     -          0     -      -     0     -   2024-07-29   Unknown  
+  203.0.113.11:80     nginx 1.24.0     -          0     -      -     0     -   2024-04-23   Unknown  
+                                                                                                     
+  --verbose lists every CVE, Exploit-DB entry and Metasploit module.
+
+Shared infrastructure   1 group
+
+╭─ Group 1: 203.0.113.10, 203.0.113.11 ────────────────────────────────────────────────────────────────────────────────╮
+│ Same TLS certificate  443/tcp, 8443/tcp, 9443/tcp, same subject, issuer and validity                                 │
+│ Likely                one server, or a cluster behind several addresses                                              │
+│ Findings              EXPOSE-001 HIGH (all, same result)                                                             │
+│                       TLS-001 HIGH (all)                                                                             │
+│                       SMB-001 HIGH (203.0.113.10)                                                                    │
+│                       EOL-001 MED (all)                                                                              │
+│                       EXPOSE-003 MED (all, same result)                                                              │
+│                       SMB-002 MED (all, same result)                                                                 │
+│                       TLS-002 MED (all)                                                                              │
+│                       EXPOSE-002 MED (203.0.113.10)                                                                  │
+│                       EXPOSE-004 MED (203.0.113.10)                                                                  │
+│                       IPMI-001 MED (203.0.113.10)                                                                    │
+│                       JAVA-001 MED (203.0.113.10)                                                                    │
+│                       SSH-001 MED (203.0.113.10)                                                                     │
+│                       TLS-003 MED (203.0.113.10)                                                                     │
+│                       SMB-003 LOW (203.0.113.11)                                                                     │
+│                       EDGE-001 INFO (203.0.113.10)                                                                   │
+│                       EXPOSE-005 INFO (203.0.113.10)                                                                 │
+│                       NTLM-001 INFO (203.0.113.10)                                                                   │
+│                       EDGE-002 MAN (203.0.113.10)                                                                    │
+│                       SCOPE-001 OBS (all)                                                                            │
+╰──────────────────────────────────────────────────────────────────────────────────────────────────────────────────────╯
+  Certificate on 443/tcp  CN mail.acme.example | issuer CN CA | valid to 2030-01-01  
+
+Hosts   2 with open ports
+
+203.0.113.10   Group 1
+  Open          TCP 22, 23, 80, 443, 445, 513, 1099, 2222, 2323, 3389, 4443, 4444, 6379, 8009, 8443, 9443 | UDP 623     
+  Findings      EXPOSE-001 HIGH, TLS-001 HIGH, SMB-001 HIGH, EOL-001 MED, EXPOSE-003 MED, SMB-002 MED, TLS-002 MED,     
+                EXPOSE-002 MED, EXPOSE-004 MED, IPMI-001 MED, JAVA-001 MED, SSH-001 MED, TLS-003 MED, EDGE-001 INFO,    
+                EXPOSE-005 INFO, NTLM-001 INFO, EDGE-002 MAN, SCOPE-001 OBS                                             
+  Not assessed  nothing                                                                                                 
+    Port       Service         Version                                                                                  
+    ─────────────────────────────────────────────────────────                                                           
+    22/tcp     ssh             -                                                                                        
+    23/tcp     telnet          Linux telnetd                                                                            
+    80/tcp     http            -                                                                                        
+    443/tcp    ssl/https       -                                                                                        
+    445/tcp    microsoft-ds    -                                                                                        
+    513/tcp    login           -                                                                                        
+    1099/tcp   java-rmi        -                                                                                        
+    2222/tcp   ssh             -                                                                                        
+    2323/tcp   telnet          Linux telnetd                                                                            
+    3389/tcp   ms-wbt-server   -                                                                                        
+    4443/tcp   https           -                                                                                        
+    4444/tcp   https           -                                                                                        
+    6379/tcp   redis           Redis key-value store 7.0.15                                                             
+    8009/tcp   ajp13           -                                                                                        
+    8443/tcp   ssl/https       -                                                                                        
+    9443/tcp   ssl/https       -                                                                                        
+    623/udp    asf-rmcp        -                                                                                        
+    Certificate on 8443/tcp  CN mail.acme.example | issuer CN CA | valid to 2030-01-01  
+    Certificate on 9443/tcp  CN mail.acme.example | issuer CN CA | valid to 2030-01-01  
+
+203.0.113.11   Group 1
+  Open          TCP 23, 80, 443, 445, 6379                                                                              
+  Findings      EXPOSE-001 HIGH, TLS-001 LOW, EOL-001 MED, EXPOSE-003 MED, SMB-002 MED, TLS-002 MED, SMB-003 LOW,       
+                SCOPE-001 OBS                                                                                           
+  Not assessed  nothing                                                                                                 
+    Port       Service        Version                                                                                   
+    ────────────────────────────────────────────────────────                                                            
+    23/tcp     telnet         Linux telnetd                                                                             
+    80/tcp     http           nginx 1.24.0                                                                              
+    443/tcp    ssl/https      -                                                                                         
+    445/tcp    microsoft-ds   -                                                                                         
+    6379/tcp   redis          Redis key-value store 7.0.15                                                              
+
+Services
+
+SMB (2)
+203.0.113.10:445
+203.0.113.11:445
+
+RDP (1)
+203.0.113.10:3389
+
+SSH (2)
+203.0.113.10:22
+203.0.113.10:2222
+
+Web (8)
+http://203.0.113.10
+https://203.0.113.10
+https://203.0.113.10:4443
+https://203.0.113.10:4444
+https://203.0.113.10:8443
+https://203.0.113.10:9443
+http://203.0.113.11
+https://203.0.113.11
+
+Databases (2)
+203.0.113.10:6379
+203.0.113.11:6379
+
+Remote access (4)
+203.0.113.10:23
+203.0.113.10:513
+203.0.113.10:2323
+203.0.113.11:23
+
+Management interfaces (1)
+203.0.113.10:623/udp
+
+Other (ajp13) (1)
+203.0.113.10:8009
+
+Other (java-rmi) (1)
+203.0.113.10:1099
+
